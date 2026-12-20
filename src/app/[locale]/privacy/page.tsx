@@ -3,7 +3,7 @@ import { Metadata } from 'next'
 
 export const metadata: Metadata = {
   title: 'Privacy Policy',
-  description: 'Read the privacy policy for GTA 6 Hub, including cookie consent details, information collection, and third-party script integrations.',
+  description: 'Read the privacy policy for GTA 6 Hub, including cookie consent details and information collection.',
   alternates: {
     canonical: 'https://gta6hub.com/en/privacy',
   },
@@ -50,12 +50,12 @@ export default function PrivacyPage() {
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-lg font-bold text-[#F1F5F4] uppercase tracking-wide">3. Third-Party Integrations & Cookies</h2>
+            <h2 className="text-lg font-bold text-[#F1F5F4] uppercase tracking-wide">3. Cookies &amp; Third-Party Services</h2>
             <p>
-              We implement Google AdSense and analytics tools to support the operations of this unofficial platform. These third-party services use cookies to track traffic patterns and deliver relevant ad units. 
+              GTA 6 Hub does not display advertisements or load third-party ad networks (such as Google AdSense). Embedded videos are loaded directly via official platform players (YouTube and Twitch) only when you choose to play them.
             </p>
             <p className="font-semibold">
-              Cookie Consent: These third-party scripts are completely blocked and will not initialize until you explicitly click &quot;Accept All&quot; on our Cookie Consent Banner.
+              Local Storage: Essential browser storage is used strictly for local preferences such as your cookie notice choice and saved progress.
             </p>
           </section>
 

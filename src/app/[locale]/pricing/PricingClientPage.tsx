@@ -159,7 +159,7 @@ export default function PricingClientPage({ locale }: { locale: string }) {
             CHOOSE YOUR PLAN
           </h1>
           <p className="text-sm sm:text-md text-off-white/60">
-            Support the fan project and unlock premium features. No ad-interstitials, advanced AI semantic database query engine.
+            Support the fan project and unlock premium features including the advanced AI semantic database query engine.
           </p>
 
           {/* Billing currency selection for international users */}
@@ -193,7 +193,7 @@ export default function PricingClientPage({ locale }: { locale: string }) {
               
               <div className="my-6">
                 <span className="text-4xl font-display text-off-white">Free</span>
-                <span className="text-xs text-off-white/50 block mt-1">With interstitial ads support</span>
+                <span className="text-xs text-off-white/50 block mt-1">Always free — zero ads</span>
               </div>
 
               <ul className="space-y-4 text-xs sm:text-sm text-off-white/80 border-t border-midnight-teal/30 pt-6">
@@ -205,9 +205,9 @@ export default function PricingClientPage({ locale }: { locale: string }) {
                   <Check className="w-4 h-4 text-palm-teal shrink-0" />
                   <span>Standard search & keyword filtering</span>
                 </li>
-                <li className="flex items-center space-x-3 opacity-40">
-                  <X className="w-4 h-4 text-neon-flamingo shrink-0" />
-                  <span className="line-through">Ad-free viewings (interstitial ads trigger every 3 opens)</span>
+                <li className="flex items-center space-x-3">
+                  <Check className="w-4 h-4 text-palm-teal shrink-0" />
+                  <span>Zero ads or interstitials across the hub</span>
                 </li>
                 <li className="flex items-center space-x-3 opacity-40">
                   <X className="w-4 h-4 text-neon-flamingo shrink-0" />
@@ -281,7 +281,7 @@ export default function PricingClientPage({ locale }: { locale: string }) {
               <ul className="space-y-4 text-xs sm:text-sm text-off-white/80 border-t border-midnight-teal/30 pt-6">
                 <li className="flex items-center space-x-3">
                   <Check className="w-4 h-4 text-palm-teal shrink-0" />
-                  <span className="font-semibold text-off-white">Ad-free viewings (All interstitials removed)</span>
+                  <span className="font-semibold text-off-white">Everything in Community (zero ads)</span>
                 </li>
                 <li className="flex items-center space-x-3">
                   <Check className="w-4 h-4 text-palm-teal shrink-0" />

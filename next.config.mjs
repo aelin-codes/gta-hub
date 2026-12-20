@@ -9,8 +9,6 @@ const bundleAnalyzer = withBundleAnalyzer({
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Transpile R3F and three dependencies if needed
-  transpilePackages: ['three', '@react-three/fiber', '@react-three/drei'],
   compress: true,
   poweredByHeader: false,
   compiler: {
@@ -20,9 +18,6 @@ const nextConfig = {
     optimizePackageImports: [
       'lucide-react',
       'framer-motion',
-      'three',
-      '@react-three/fiber',
-      '@react-three/drei'
     ],
   },
   eslint: {

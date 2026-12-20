@@ -1,27 +1,15 @@
 'use client'
 
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { ShieldAlert, Award, Clock, Users, Map, Crosshair, BookOpen, ArrowRight, Film, Flame, Car } from 'lucide-react'
 import Link from 'next/link'
-import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import VideoCard, { type Video } from '@/components/VideoCard'
 import AgeBypassPlayer from '@/components/AgeBypassPlayer'
 import { createClient } from '@/utils/supabase/client'
 import { soundFx } from '@/components/GtaSoundEffects'
 import EmailCapture from '@/components/EmailCapture'
-import AffiliateBanner from '@/components/AffiliateBanner'
-
-const SkylineHero = dynamic(() => import('@/components/SkylineHero'), {
-  ssr: false,
-  loading: () => (
-    <div className="relative h-[95vh] w-full bg-gradient-to-b from-[#0F2E33] to-[#0B1E23] flex items-center justify-center">
-      <div className="text-off-white/40 font-mono text-xs uppercase tracking-widest animate-pulse">
-        Initializing 3D Skyline...
-      </div>
-    </div>
-  )
-})
+import SkylineHero from '@/components/SkylineHero'
 
 interface CountdownData {
   targetDate: string
@@ -40,10 +28,8 @@ export default function HomeClientPage({ locale }: { locale: string }) {
   const router = useRouter()
   const [countdownData, setCountdownData] = useState<CountdownData | null>(null)
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 })
-  const [heroInView, setHeroInView] = useState(false)
   const [recentVideos, setRecentVideos] = useState<Video[]>([])
   const [activeSensor, setActiveSensor] = useState<'leonida' | 'vice_city'>('leonida')
-  const heroContainerRef = useRef<HTMLDivElement>(null)
 
   // Fetch real-time countdown details from internet verification API
   useEffect(() => {
@@ -64,42 +50,35 @@ export default function HomeClientPage({ locale }: { locale: string }) {
   }, [])
 
   useEffect(() => {
+    const targetMs = new Date(countdownData?.targetDate || DEFAULT_TARGET_DATE).getTime()
+    let timer: ReturnType<typeof setInterval> | null = null
+
     const calculateTimeLeft = () => {
-      const target = new Date(countdownData?.targetDate || DEFAULT_TARGET_DATE)
-      const difference = +target - +new Date()
-      let timeLeftData = { days: 0, hours: 0, minutes: 0, seconds: 0 }
-
-      if (difference > 0) {
-        timeLeftData = {
-          days: Math.floor(difference / (1000 * 60 * 60 * 24)),
-          hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
-          minutes: Math.floor((difference / 1000 / 60) % 60),
-          seconds: Math.floor((difference / 1000) % 60),
+      const difference = targetMs - Date.now()
+      if (difference <= 0) {
+        setTimeLeft({ days: 0, hours: 0, minutes: 0, seconds: 0 })
+        if (timer) {
+          clearInterval(timer)
+          timer = null
         }
+        return false
       }
-      setTimeLeft(timeLeftData)
+      setTimeLeft({
+        days: Math.floor(difference / (1000 * 60 * 60 * 24)),
+        hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
+        minutes: Math.floor((difference / 1000 / 60) % 60),
+        seconds: Math.floor((difference / 1000) % 60),
+      })
+      return true
     }
 
-    calculateTimeLeft()
-    const timer = setInterval(calculateTimeLeft, 1000)
-    return () => clearInterval(timer)
+    if (calculateTimeLeft()) {
+      timer = setInterval(calculateTimeLeft, 1000)
+    }
+    return () => {
+      if (timer) clearInterval(timer)
+    }
   }, [countdownData])
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setHeroInView(true)
-          observer.disconnect()
-        }
-      },
-      { rootMargin: '200px' }
-    )
-    if (heroContainerRef.current) {
-      observer.observe(heroContainerRef.current)
-    }
-    return () => observer.disconnect()
-  }, [])
 
   useEffect(() => {
     const supabaseClient = createClient()
@@ -148,18 +127,8 @@ export default function HomeClientPage({ locale }: { locale: string }) {
         }}
       />
       
-      {/* 1. 3D Parallax Skyline Hero (Lazy Loaded) */}
-      <div ref={heroContainerRef} className="min-h-[95vh] w-full bg-[#07090E]">
-        {heroInView ? (
-          <SkylineHero />
-        ) : (
-          <div className="relative h-[95vh] w-full flex items-center justify-center bg-[#07090E]">
-            <div className="text-off-white/40 font-mono text-xs uppercase tracking-widest animate-pulse">
-              Initializing 3D Skyline...
-            </div>
-          </div>
-        )}
-      </div>
+      {/* 1. Lightweight GPU-Parallax Skyline Hero */}
+      <SkylineHero locale={locale} />
 
       {/* 2. Main Page Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 w-full space-y-24">
@@ -174,7 +143,7 @@ export default function HomeClientPage({ locale }: { locale: string }) {
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-neon-flamingo/10 via-transparent to-transparent pointer-events-none" />
           
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-palm-teal/15 border border-palm-teal/30 text-palm-teal text-xs font-mono uppercase tracking-widest mb-4">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+            <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden="true" />
             <span>{countdownData?.statusLabel || 'SYNCHRONIZED WITH TAKE-TWO / ROCKSTAR GUIDANCE'}</span>
           </div>
 
@@ -187,8 +156,8 @@ export default function HomeClientPage({ locale }: { locale: string }) {
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6 max-w-3xl mx-auto">
             {Object.entries(timeLeft).map(([unit, value]) => (
-              <div key={unit} className="bg-midnight-teal/80 border border-deep-teal p-5 rounded-2xl flex flex-col items-center">
-                <span className="text-4xl sm:text-6xl font-display text-transparent bg-clip-text bg-gradient-to-b from-neon-flamingo to-sunset-orange filter drop-shadow-[0_2px_8px_rgba(255,61,129,0.3)]">
+              <div key={unit} className="bg-midnight-teal/85 border border-deep-teal p-5 rounded-2xl flex flex-col items-center">
+                <span className="text-4xl sm:text-6xl font-display tabular-nums text-transparent bg-clip-text bg-gradient-to-b from-neon-flamingo to-sunset-orange">
                   {value.toString().padStart(2, '0')}
                 </span>
                 <span className="text-[10px] uppercase font-mono tracking-widest text-off-white/50 mt-2">
@@ -251,10 +220,10 @@ export default function HomeClientPage({ locale }: { locale: string }) {
               {/* Interactive Library Redirect Card */}
               <Link
                 href={`/${locale}/library`}
-                className="group relative flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-palm-teal/40 hover:border-palm-teal bg-[#0B121D]/80 hover:bg-[#0E1A2B] transition-all duration-300 text-center space-y-3 min-h-[220px] shadow-lg hover:shadow-[0_0_25px_rgba(0,229,255,0.2)]"
+                className="group relative flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-palm-teal/40 hover:border-palm-teal bg-[#0B121D]/90 hover:bg-[#0E1A2B] transition-[border-color,background-color] duration-200 text-center space-y-3 min-h-[220px] shadow-lg"
               >
-                <div className="w-12 h-12 rounded-full bg-palm-teal/15 text-palm-teal group-hover:bg-palm-teal group-hover:text-black flex items-center justify-center transition-all duration-300 shadow-md">
-                  <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                <div className="w-12 h-12 rounded-full bg-palm-teal/15 text-palm-teal group-hover:bg-palm-teal group-hover:text-black flex items-center justify-center transition-[background-color,color] duration-200 shadow-md">
+                  <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" aria-hidden="true" />
                 </div>
                 <div>
                   <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-palm-teal block">
@@ -505,12 +474,12 @@ export default function HomeClientPage({ locale }: { locale: string }) {
 
         {/* 3.6 Dual GTA 6 Leonida & Vice City Metro Live Telemetry Sensors */}
         <section className="bg-gradient-to-br from-deep-teal/40 via-midnight-teal/90 to-deep-teal/20 rounded-3xl p-6 sm:p-8 border border-deep-teal shadow-2xl relative overflow-hidden">
-          <div className="absolute -right-16 -bottom-16 w-64 h-64 bg-palm-teal/10 rounded-full blur-3xl pointer-events-none" />
+          <div aria-hidden="true" className="absolute -right-16 -bottom-16 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(0,229,255,0.12),transparent_70%)] pointer-events-none" />
           
           {/* Dual Sensor Selector Tabs */}
           <div className="flex flex-wrap items-center justify-between gap-4 mb-6 border-b border-deep-teal/70 pb-4">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" aria-hidden="true" />
               <span className="text-xs font-mono uppercase tracking-widest text-palm-teal font-bold">
                 DUAL TACTICAL TELEMETRY • REAL-TIME RADAR GRID
               </span>
@@ -519,11 +488,12 @@ export default function HomeClientPage({ locale }: { locale: string }) {
             <div className="flex items-center gap-2 p-1 bg-midnight-teal/90 rounded-2xl border border-deep-teal">
               <button
                 type="button"
+                aria-pressed={activeSensor === 'leonida'}
                 onClick={() => {
                   soundFx.playClick()
                   setActiveSensor('leonida')
                 }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-mono uppercase tracking-wider transition ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-mono uppercase tracking-wider transition-colors ${
                   activeSensor === 'leonida'
                     ? 'bg-gradient-to-r from-neon-flamingo to-sunset-orange text-white font-bold shadow-lg'
                     : 'text-off-white/60 hover:text-off-white'
@@ -533,13 +503,14 @@ export default function HomeClientPage({ locale }: { locale: string }) {
               </button>
               <button
                 type="button"
+                aria-pressed={activeSensor === 'vice_city'}
                 onClick={() => {
                   soundFx.playClick()
                   setActiveSensor('vice_city')
                 }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-mono uppercase tracking-wider transition ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-mono uppercase tracking-wider transition-colors ${
                   activeSensor === 'vice_city'
-                    ? 'bg-gradient-to-r from-palm-teal to-cyan-400 text-white font-bold shadow-lg'
+                    ? 'bg-gradient-to-r from-palm-teal to-cyan-400 text-black font-bold shadow-lg'
                     : 'text-off-white/60 hover:text-off-white'
                 }`}
               >
@@ -589,12 +560,12 @@ export default function HomeClientPage({ locale }: { locale: string }) {
                   </div>
 
                   {/* Leonida Regional Satellite Dispatch Ticker */}
-                  <div className="p-3 rounded-2xl bg-black/60 border border-deep-teal/70 flex items-center gap-3">
-                    <span className="px-2 py-0.5 rounded bg-palm-teal/20 text-palm-teal font-mono text-[9px] uppercase font-bold tracking-wider animate-pulse">
+                  <div className="p-3 rounded-2xl bg-black/60 border border-deep-teal/70 flex items-center gap-3 min-w-0">
+                    <span className="px-2 py-0.5 rounded bg-palm-teal/20 text-palm-teal font-mono text-[9px] uppercase font-bold tracking-wider shrink-0">
                       LEONIDA SAT-4
                     </span>
-                    <p className="text-xs font-mono text-off-white/70 truncate animate-pulse">
-                      &quot;Satellite sweep: Poacher airboat movement tracked in Sector 7 sawgrass wetlands...&quot;
+                    <p className="text-xs font-mono text-off-white/75 truncate">
+                      “Satellite sweep: Poacher airboat movement tracked in Sector 7 sawgrass wetlands…”
                     </p>
                   </div>
                 </>
@@ -636,12 +607,12 @@ export default function HomeClientPage({ locale }: { locale: string }) {
                   </div>
 
                   {/* Live Police Scanner Radio Ticker */}
-                  <div className="p-3 rounded-2xl bg-black/60 border border-deep-teal/70 flex items-center gap-3">
-                    <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-400 font-mono text-[9px] uppercase font-bold tracking-wider animate-pulse">
+                  <div className="p-3 rounded-2xl bg-black/60 border border-deep-teal/70 flex items-center gap-3 min-w-0">
+                    <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-400 font-mono text-[9px] uppercase font-bold tracking-wider shrink-0">
                       VCPD TAC-1
                     </span>
-                    <p className="text-xs font-mono text-off-white/70 truncate animate-pulse">
-                      &quot;10-4 Dispatch, Air-1 tracking Cheetah at 145 MPH crossing Ocean Beach expressway...&quot;
+                    <p className="text-xs font-mono text-off-white/75 truncate">
+                      “10-4 Dispatch, Air-1 tracking Cheetah at 145 MPH crossing Ocean Beach expressway…”
                     </p>
                   </div>
                 </>
@@ -649,26 +620,28 @@ export default function HomeClientPage({ locale }: { locale: string }) {
             </div>
 
             {/* Right: Interactive Scanner Graphic & Hidden Package Easter Egg */}
-            <div className="relative w-44 h-44 sm:w-56 sm:h-56 rounded-full border-2 border-palm-teal/40 bg-midnight-teal/90 shadow-[0_0_40px_rgba(31,169,160,0.2)] flex items-center justify-center shrink-0">
+            <div className="relative w-44 h-44 sm:w-56 sm:h-56 rounded-full border-2 border-palm-teal/40 bg-midnight-teal/90 shadow-[0_0_32px_rgba(31,169,160,0.18)] flex items-center justify-center shrink-0">
               {/* Radar sweep line */}
-              <div className="absolute inset-0 rounded-full border border-palm-teal/20 animate-spin [animation-duration:6s]">
+              <div aria-hidden="true" className="absolute inset-0 rounded-full border border-palm-teal/20 motion-safe:animate-spin [animation-duration:8s] will-change-transform">
                 <div className={`w-1/2 h-full bg-gradient-to-r from-transparent ${activeSensor === 'leonida' ? 'to-emerald-400/20' : 'to-neon-flamingo/20'} origin-right`} />
               </div>
 
               {/* Concentric distance circles */}
-              <div className="w-3/4 h-3/4 rounded-full border border-palm-teal/30 flex items-center justify-center">
+              <div aria-hidden="true" className="w-3/4 h-3/4 rounded-full border border-palm-teal/30 flex items-center justify-center">
                 <div className="w-1/2 h-1/2 rounded-full border border-palm-teal/40" />
               </div>
 
               {/* Center blip */}
-              <div className={`w-3 h-3 rounded-full ${activeSensor === 'leonida' ? 'bg-emerald-400 shadow-[0_0_10px_#34d399]' : 'bg-neon-flamingo shadow-[0_0_10px_#ff3d81]'} animate-ping`} />
+              <div aria-hidden="true" className={`w-3 h-3 rounded-full ${activeSensor === 'leonida' ? 'bg-emerald-400 shadow-[0_0_10px_#34d399]' : 'bg-neon-flamingo shadow-[0_0_10px_#ff3d81]'}`} />
 
               {/* Peripheral radar blips */}
-              <div className="absolute top-10 left-12 w-2 h-2 rounded-full bg-sunset-orange animate-pulse" />
-              <div className="absolute bottom-12 left-10 w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+              <div aria-hidden="true" className="absolute top-10 left-12 w-2 h-2 rounded-full bg-sunset-orange" />
+              <div aria-hidden="true" className="absolute bottom-12 left-10 w-2 h-2 rounded-full bg-cyan-400" />
 
               {/* Hidden Package Collectible Easter Egg! */}
               <button
+                type="button"
+                aria-label="Collect hidden Radar Satellite Cache package"
                 onClick={() => {
                   soundFx.playCash()
                   if (typeof window !== 'undefined') {
@@ -680,27 +653,25 @@ export default function HomeClientPage({ locale }: { locale: string }) {
                     window.dispatchEvent(new CustomEvent('gta_package_found', { detail: 'Radar Satellite Cache' }))
                   }
                 }}
-                className="absolute bottom-4 right-4 p-2 rounded-full bg-midnight-teal border border-sunset-orange hover:scale-125 transition-transform group"
+                className="absolute bottom-4 right-4 p-2 rounded-full bg-midnight-teal border border-sunset-orange hover:scale-110 active:scale-95 transition-transform"
                 title="Hidden Easter Egg Package! Tap to collect"
               >
-                <span className="text-base select-none group-hover:animate-bounce">🗿</span>
+                <span className="text-base select-none" aria-hidden="true">🗿</span>
               </button>
             </div>
           </div>
         </section>
 
-        {/* 3.8 Monetization & Capture Blocks (Email + Affiliates) */}
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-          <div className="p-6 rounded-3xl bg-gradient-to-br from-[#0c131d] to-midnight-teal border border-deep-teal shadow-xl flex flex-col justify-center">
+        {/* 3.8 Launch Day Alert Capture */}
+        <section className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-[#0c131d] to-midnight-teal border border-deep-teal shadow-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 lg:gap-10">
+          <div className="max-w-lg">
             <h3 className="text-xl font-display uppercase tracking-widest text-off-white mb-2">Be the first on launch day</h3>
-            <p className="text-xs text-off-white/60 mb-6 max-w-md leading-relaxed">
+            <p className="text-xs text-off-white/60 leading-relaxed">
               Drop your email to get our definitive Day One Launch Guide (map locations, early money methods, and vehicle spawns) the minute GTA 6 drops.
             </p>
-            <EmailCapture source="homepage_mid" />
           </div>
-          <div className="flex flex-col justify-center space-y-4">
-            <AffiliateBanner variant="preorder" className="w-full" />
-            <AffiliateBanner variant="general" className="w-full" />
+          <div className="w-full lg:max-w-md shrink-0">
+            <EmailCapture source="homepage_mid" />
           </div>
         </section>
 

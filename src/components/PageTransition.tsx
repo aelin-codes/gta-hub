@@ -1,28 +1,14 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 
+// Lightweight CSS-only enter transition: instant route swap, zero blocking exit delay, zero Framer Motion bundle cost
 export default function PageTransition({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const shouldReduceMotion = useReducedMotion()
-
-  if (shouldReduceMotion) {
-    return <>{children}</>
-  }
 
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={pathname}
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -8 }}
-        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-        className="flex-grow flex flex-col w-full"
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <div key={pathname} className="flex-grow flex flex-col w-full animate-page-enter">
+      {children}
+    </div>
   )
 }

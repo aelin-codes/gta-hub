@@ -121,10 +121,12 @@ export default function AuthNavButton({ locale }: { locale: string }) {
   return (
     <Link
       href={`/${locale}/login`}
-      className="px-3 py-1.5 text-xs font-bold uppercase tracking-wider bg-gradient-to-r from-neon-flamingo to-sunset-orange text-white hover:opacity-90 transition duration-300 rounded-xl shadow-[0_2px_12px_rgba(255,61,129,0.35)] flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+      aria-label="Join or log in"
+      className="px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold uppercase tracking-wider bg-gradient-to-r from-neon-flamingo to-sunset-orange text-white hover:opacity-90 transition-opacity duration-150 rounded-xl shadow-[0_2px_10px_rgba(255,61,129,0.3)] flex items-center gap-1.5 shrink-0 whitespace-nowrap"
     >
-      <LogIn className="w-3.5 h-3.5" />
-      <span>Join / Log In</span>
+      <LogIn className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+      <span className="hidden sm:inline">Join / Log In</span>
+      <span className="sm:hidden">Join</span>
     </Link>
   )
 }

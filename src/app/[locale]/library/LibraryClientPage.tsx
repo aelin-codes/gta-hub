@@ -19,12 +19,8 @@ import Image from 'next/image'
 import VideoCard from '@/components/VideoCard'
 import VideoSkeleton from '@/components/VideoSkeleton'
 import Toast from '@/components/Toast'
-import AdInterstitial from '@/components/AdInterstitial'
 import ScrollReveal from '@/components/ScrollReveal'
 import { createClient } from '@/utils/supabase/client'
-import { BANNER_EVERY_N_VIDEOS, INTERSTITIAL_EVERY_N_VIDEOS } from '@/config'
-import AdBanner from '@/components/AdBanner'
-import AffiliateBanner from '@/components/AffiliateBanner'
 import { CURATED_VIDEOS } from '@/data/curatedVideos'
 import { soundFx } from '@/components/GtaSoundEffects'
 
@@ -102,15 +98,12 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
   const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({})
   const [toast, setToast] = useState<string | null>(null)
 
-  // Ad State (Section 7)
-  const [videoOpensThisSession, setVideoOpensThisSession] = useState(0)
-  const [lastAdDismissed, setLastAdDismissed] = useState<number>(0)
-  const [isAdOpen, setIsAdOpen] = useState(false)
-  const [pendingPlayCallback, setPendingPlayCallback] = useState<{ videoId: string; timestamp?: number } | null>(null)
+  // Active video playback state
   const [activePlayId, setActivePlayId] = useState<string | null>(null)
   const [activeTimestamp, setActiveTimestamp] = useState<number | undefined>(undefined)
 
   const [targetedIntelVideo, setTargetedIntelVideo] = useState<string | null>(null)
+  const [visibleCount, setVisibleCount] = useState(24)
 
   // Read URL search params on mount
   useEffect(() => {
@@ -141,15 +134,6 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
       }
       if (cat) setSelectedCategory(cat)
       if (mode === 'schematic' || mode === 'semantic') setSearchMode('schematic')
-    }
-  }, [])
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const storedCount = sessionStorage.getItem('video_opens_count')
-      if (storedCount) setVideoOpensThisSession(parseInt(storedCount, 10))
-      const storedDismissed = sessionStorage.getItem('last_ad_dismissed_time')
-      if (storedDismissed) setLastAdDismissed(parseInt(storedDismissed, 10))
     }
   }, [])
 
@@ -208,7 +192,7 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
 
   const handleToggleFavorite = async (videoId: string, videoUUID: string) => {
     if (!user) {
-      alert("Please log in to save favorites.")
+      setToast('Log in to save favorites.')
       return
     }
 
@@ -248,7 +232,7 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
 
   const handleToggleFollowCreator = async (creatorName: string) => {
     if (!user) {
-      alert("Please log in to follow creators.")
+      setToast('Log in to follow creators.')
       return
     }
     const isFollowing = followedCreators.includes(creatorName)
@@ -276,7 +260,7 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
 
   const handleToggleFollowCategory = async (categoryName: string) => {
     if (!user) {
-      alert("Please log in to follow categories.")
+      setToast('Log in to follow categories.')
       return
     }
     const isFollowing = followedCategories.includes(categoryName)
@@ -355,14 +339,10 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
     }
   }, [fetchVideos])
 
-  // Periodic 60-second live radar check
+  // Sync on user request only (keeps client traffic quiet; Vercel cron handles background sync)
   useEffect(() => {
-    syncLiveFeeds(false)
-    const interval = setInterval(() => {
-      syncLiveFeeds(false)
-    }, 60000)
-    return () => clearInterval(interval)
-  }, [syncLiveFeeds])
+    setLastSyncedTime(null)
+  }, [])
 
   // Debounce search query
   useEffect(() => {
@@ -373,47 +353,15 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
   }, [searchQuery])
 
   useEffect(() => {
+    setVisibleCount(24)
     fetchVideos()
   }, [selectedCategory, selectedPlatform, selectedLanguage, sortBy, debouncedSearchQuery, targetedIntelVideo, fetchVideos])
 
 
 
   const handleOpenVideo = (videoUUID: string, timestamp?: number) => {
-    if (isPremium) {
-      setActivePlayId(videoUUID)
-      setActiveTimestamp(timestamp)
-    } else {
-      const nextCount = videoOpensThisSession + 1
-      setVideoOpensThisSession(nextCount)
-      if (typeof window !== 'undefined') {
-        sessionStorage.setItem('video_opens_count', nextCount.toString())
-      }
-
-      const now = Date.now()
-      const cooldownActive = now - lastAdDismissed < 5 * 60 * 1000
-
-      if (nextCount % INTERSTITIAL_EVERY_N_VIDEOS === 0 && !cooldownActive) {
-        setPendingPlayCallback({ videoId: videoUUID, timestamp })
-        setIsAdOpen(true)
-      } else {
-        setActivePlayId(videoUUID)
-        setActiveTimestamp(timestamp)
-      }
-    }
-  }
-
-  const handleCloseAd = () => {
-    setIsAdOpen(false)
-    const now = Date.now()
-    setLastAdDismissed(now)
-    if (typeof window !== 'undefined') {
-      sessionStorage.setItem('last_ad_dismissed_time', now.toString())
-    }
-    if (pendingPlayCallback) {
-      setActivePlayId(pendingPlayCallback.videoId)
-      setActiveTimestamp(pendingPlayCallback.timestamp)
-      setPendingPlayCallback(null)
-    }
+    setActivePlayId(videoUUID)
+    setActiveTimestamp(timestamp)
   }
 
   // Spotlight featured video (First video in current result set or official trailer)
@@ -424,14 +372,6 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
 
   return (
     <div className="bg-[#07090E] min-h-screen py-10 px-4 sm:px-6 lg:px-8 text-off-white">
-      
-      {/* Ad Interstitial wrapper */}
-      <AdInterstitial 
-        isOpen={isAdOpen} 
-        onClose={handleCloseAd} 
-        isPremium={isPremium} 
-      />
-
       <div className="max-w-7xl mx-auto space-y-10">
         
         {/* 1. Header & Quick Metrics */}
@@ -465,7 +405,7 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
                 className="ml-1 px-2 py-0.5 rounded-lg bg-deep-teal hover:bg-palm-teal/20 text-[10px] text-palm-teal hover:text-white border border-palm-teal/30 flex items-center gap-1 transition btn-vice"
               >
                 <RefreshCw className={`w-2.5 h-2.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                <span>{isSyncing ? 'Syncing...' : 'Sync Live'}</span>
+                <span>{isSyncing ? 'Syncing…' : 'Sync Live'}</span>
               </button>
               {lastSyncedTime && (
                 <span className="hidden sm:inline text-[10px] font-mono text-off-white/40 border-l border-deep-teal/60 pl-2">
@@ -496,10 +436,10 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
                   soundFx.playClick()
                   setSearchMode('keyword')
                 }}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-mono text-xs uppercase tracking-wider font-bold transition-all duration-200 ${
+                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-mono text-xs uppercase tracking-wider font-bold transition-colors duration-150 ${
                   searchMode === 'keyword'
                     ? 'bg-gradient-to-r from-deep-teal to-[#162235] text-palm-teal border border-palm-teal/40 shadow-lg'
-                    : 'text-off-white/50 hover:text-off-white hover:bg-white/5'
+                    : 'text-off-white/60 hover:text-off-white hover:bg-white/5'
                 }`}
               >
                 <Search className="w-4 h-4" />
@@ -512,10 +452,10 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
                   soundFx.playClick()
                   setSearchMode('schematic')
                 }}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-mono text-xs uppercase tracking-wider font-bold transition-all duration-200 ${
+                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-mono text-xs uppercase tracking-wider font-bold transition-colors duration-150 ${
                   searchMode === 'schematic'
-                    ? 'bg-gradient-to-r from-neon-flamingo to-sunset-orange text-white shadow-[0_0_25px_rgba(255,42,133,0.45)] border border-white/20'
-                    : 'text-off-white/50 hover:text-neon-flamingo hover:bg-white/5'
+                    ? 'bg-gradient-to-r from-neon-flamingo to-sunset-orange text-white shadow-[0_0_20px_rgba(255,42,133,0.35)] border border-white/20'
+                    : 'text-off-white/60 hover:text-neon-flamingo hover:bg-white/5'
                 }`}
               >
                 <Cpu className="w-4 h-4 animate-pulse" />
@@ -539,11 +479,15 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
                 <div className="relative flex-grow">
                   <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-off-white/40" />
                   <input
-                    type="text"
+                    type="search"
+                    name="library-search"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-label="Search video library"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search by video title, creator, or topic (e.g., 'trailer', 'infernus', 'physics')..."
-                    className="w-full bg-[#07090E] border border-deep-teal/90 rounded-2xl pl-11 pr-10 py-3.5 text-xs sm:text-sm text-off-white placeholder:text-off-white/40 focus:outline-none focus:border-palm-teal transition shadow-inner"
+                    placeholder="Search trailer, infernus, physics…"
+                    className="w-full bg-[#07090E] border border-deep-teal/90 rounded-2xl pl-11 pr-10 py-3.5 text-xs sm:text-sm text-off-white placeholder:text-off-white/40 focus-visible:border-palm-teal transition-colors shadow-inner"
                   />
                   {searchQuery && (
                     <button
@@ -588,11 +532,15 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
                 <div className="relative flex-grow">
                   <Sparkles className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-neon-flamingo animate-pulse" />
                   <input
-                    type="text"
+                    type="search"
+                    name="schematic-search"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-label="AI schematic search query"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Input conceptual schematic query (e.g. 'How does Leonida map scale compare to GTA 5?')..."
-                    className="w-full bg-[#05070B] border border-neon-flamingo/50 rounded-2xl pl-11 pr-10 py-4 text-xs sm:text-sm text-off-white placeholder:text-off-white/40 focus:outline-none focus:border-sunset-orange focus:ring-1 focus:ring-sunset-orange transition font-mono shadow-inner"
+                    placeholder="Ask about map scale, physics, heists…"
+                    className="w-full bg-[#05070B] border border-neon-flamingo/50 rounded-2xl pl-11 pr-10 py-4 text-xs sm:text-sm text-off-white placeholder:text-off-white/40 focus-visible:border-sunset-orange transition-colors font-mono shadow-inner"
                   />
                   {searchQuery && (
                     <button
@@ -705,12 +653,13 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-mono uppercase text-off-white/40">Lang:</span>
                 <select
+                  aria-label="Filter videos by language"
                   value={selectedLanguage}
                   onChange={(e) => {
                     soundFx.playClick()
                     setSelectedLanguage(e.target.value)
                   }}
-                  className="px-2.5 py-1.5 bg-[#0C121D] border border-deep-teal/80 text-xs font-mono text-off-white rounded-xl outline-none focus:border-palm-teal cursor-pointer"
+                  className="px-2.5 py-1.5 bg-[#0C121D] border border-deep-teal/80 text-xs font-mono text-off-white rounded-xl focus-visible:border-palm-teal cursor-pointer"
                 >
                   <option value="en">🇬🇧 English (Default)</option>
                   <option value="hi">🇮🇳 हिन्दी</option>
@@ -727,9 +676,10 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-mono uppercase text-off-white/40">Sort:</span>
                 <select
+                  aria-label="Sort videos"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                  className="px-2.5 py-1.5 bg-[#0C121D] border border-deep-teal/80 text-xs font-mono text-off-white rounded-xl outline-none focus:border-palm-teal cursor-pointer"
+                  className="px-2.5 py-1.5 bg-[#0C121D] border border-deep-teal/80 text-xs font-mono text-off-white rounded-xl focus-visible:border-palm-teal cursor-pointer"
                 >
                   <option value="newest">📅 Latest / Upload Date (Default)</option>
                   <option value="relevance">🔥 Relevance</option>
@@ -867,7 +817,7 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
                 <div className="pt-2">
                   <Link
                     href={`/${locale}/library/${featuredVideo.id}`}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-neon-flamingo to-sunset-orange text-white text-xs font-mono uppercase font-bold tracking-wider shadow-lg hover:scale-105 transition-all"
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-neon-flamingo to-sunset-orange text-white text-xs font-mono uppercase font-bold tracking-wider shadow-lg hover:scale-[1.03] transition-transform"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
                     <span>Watch Full Breakdown</span>
@@ -876,14 +826,6 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
                 </div>
               </div>
             </div>
-          </div>
-        )}
-
-        {/* AFFILIATE REVENUE BANNERS — shown to free users only (premium sees less noise) */}
-        {!isPremium && !searchQuery && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <AffiliateBanner variant="preorder" />
-            <AffiliateBanner variant="gaming-gear" />
           </div>
         )}
 
@@ -916,75 +858,78 @@ export default function LibraryClientPage({ locale }: { locale: string }) {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
-              {videos.map((vid: Video, idx: number) => {
-                const showAd = !isPremium && ((idx + 1) % BANNER_EVERY_N_VIDEOS === 0)
-                return (
-                  <div key={vid.id} className="contents">
-                    <ScrollReveal className="h-full">
-                      <div className="flex flex-col h-full space-y-2">
-                        {/* Schematic Mode Intelligence Badge */}
-                        {searchMode === 'schematic' && vid.schematicMatch && vid.schematicMatch.score > 0 && (
-                          <div className="p-3 rounded-2xl bg-gradient-to-r from-neon-flamingo/20 via-[#101724] to-deep-teal/40 border border-neon-flamingo/50 space-y-1.5 shadow-md">
-                            <div className="flex items-center justify-between text-[11px] font-mono">
-                              <span className="text-neon-flamingo font-bold flex items-center gap-1">
-                                <Sparkles className="w-3.5 h-3.5 animate-pulse" />
-                                {vid.schematicMatch.score}% Schematic Match
-                              </span>
-                              <span className="text-palm-teal text-[10px]">VERIFIED</span>
-                            </div>
-                            <p className="text-[11px] font-mono text-off-white/80 leading-snug">
-                              {vid.schematicMatch.insight}
-                            </p>
-                            {vid.schematicMatch.matchedConcepts?.length > 0 && (
-                              <div className="flex flex-wrap gap-1 pt-0.5">
-                                {vid.schematicMatch.matchedConcepts.map((c) => (
-                                  <span key={c} className="text-[9px] font-mono px-2 py-0.5 rounded bg-black/40 text-sunset-orange border border-sunset-orange/30">
-                                    #{c}
-                                  </span>
-                                ))}
+            <div className="space-y-8">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4">
+                {videos.slice(0, visibleCount).map((vid: Video, idx: number) => (
+                    <ScrollReveal key={vid.id} className="h-full">
+                        <div className="flex flex-col h-full space-y-2">
+                          {/* Schematic Mode Intelligence Badge */}
+                          {searchMode === 'schematic' && vid.schematicMatch && vid.schematicMatch.score > 0 && (
+                            <div className="p-3 rounded-2xl bg-gradient-to-r from-neon-flamingo/20 via-[#101724] to-deep-teal/40 border border-neon-flamingo/50 space-y-1.5 shadow-md">
+                              <div className="flex items-center justify-between text-[11px] font-mono">
+                                <span className="text-neon-flamingo font-bold flex items-center gap-1">
+                                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                                  {vid.schematicMatch.score}% Schematic Match
+                                </span>
+                                <span className="text-palm-teal text-[10px]">VERIFIED</span>
                               </div>
-                            )}
-                          </div>
-                        )}
+                              <p className="text-[11px] font-mono text-off-white/80 leading-snug">
+                                {vid.schematicMatch.insight}
+                              </p>
+                              {vid.schematicMatch.matchedConcepts?.length > 0 && (
+                                <div className="flex flex-wrap gap-1 pt-0.5">
+                                  {vid.schematicMatch.matchedConcepts.map((c) => (
+                                    <span key={c} className="text-[9px] font-mono px-2 py-0.5 rounded bg-black/40 text-sunset-orange border border-sunset-orange/30">
+                                      #{c}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
 
-                        <VideoCard
-                          video={{
-                            id: vid.id,
-                            platform: vid.platform,
-                            external_id: vid.external_id,
-                            title: vid.title,
-                            description: vid.description,
-                            channel_name: vid.channel_name,
-                            channel_url: vid.channel_url,
-                            thumbnail_url: vid.thumbnail_url || `https://img.youtube.com/vi/${vid.external_id}/maxresdefault.jpg`,
-                            published_at: vid.published_at,
-                            video_timestamps: vid.video_timestamps || []
-                          }}
-                          isFavorited={favorites.includes(vid.id) || favorites.includes(vid.external_id)}
-                          isPremium={isPremium}
-                          isFollowingCreator={followedCreators.includes(vid.channel_name)}
-                          onToggleFollowCreator={() => handleToggleFollowCreator(vid.channel_name)}
-                          onToggleFavorite={() => handleToggleFavorite(vid.external_id, vid.id)}
-                          onOpenVideo={(seconds) => handleOpenVideo(vid.id, seconds)}
-                          priority={idx < 3}
-                          activePlayId={activePlayId}
-                          activeTimestamp={activeTimestamp}
-                        />
-                      </div>
-                    </ScrollReveal>
-
-                    {showAd && (
-                      <ScrollReveal>
-                        <div className="bg-deep-teal/40 border border-deep-teal/80 rounded-2xl overflow-hidden p-6 flex flex-col items-center justify-center min-h-[300px] text-center space-y-4 shadow-lg">
-                          <span className="text-[10px] font-mono text-off-white/40 uppercase tracking-widest">Sponsored Intel</span>
-                          <AdBanner slot={`grid-ad-${idx}`} format="rectangle" className="w-full h-full" />
+                          <VideoCard
+                            video={{
+                              id: vid.id,
+                              platform: vid.platform,
+                              external_id: vid.external_id,
+                              title: vid.title,
+                              description: vid.description,
+                              channel_name: vid.channel_name,
+                              channel_url: vid.channel_url,
+                              thumbnail_url: vid.thumbnail_url || `https://img.youtube.com/vi/${vid.external_id}/maxresdefault.jpg`,
+                              published_at: vid.published_at,
+                              video_timestamps: vid.video_timestamps || []
+                            }}
+                            isFavorited={favorites.includes(vid.id) || favorites.includes(vid.external_id)}
+                            isPremium={isPremium}
+                            isFollowingCreator={followedCreators.includes(vid.channel_name)}
+                            onToggleFollowCreator={() => handleToggleFollowCreator(vid.channel_name)}
+                            onToggleFavorite={() => handleToggleFavorite(vid.external_id, vid.id)}
+                            onOpenVideo={(seconds) => handleOpenVideo(vid.id, seconds)}
+                            priority={idx < 3}
+                            activePlayId={activePlayId}
+                            activeTimestamp={activeTimestamp}
+                          />
                         </div>
                       </ScrollReveal>
-                    )}
-                  </div>
-                )
-              })}
+                ))}
+              </div>
+
+              {videos.length > visibleCount && (
+                <div className="flex flex-col items-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => prev + 24)}
+                    className="px-6 py-3 rounded-2xl bg-deep-teal hover:bg-palm-teal/20 border border-palm-teal/40 hover:border-palm-teal text-palm-teal hover:text-white font-mono text-xs uppercase font-bold tracking-wider transition-colors tabular-nums"
+                  >
+                    Load More Videos ({videos.length - visibleCount} remaining)
+                  </button>
+                  <span className="text-[10px] font-mono text-off-white/40 tabular-nums">
+                    Showing {Math.min(visibleCount, videos.length)} of {videos.length} videos
+                  </span>
+                </div>
+              )}
             </div>
           )}
         </div>

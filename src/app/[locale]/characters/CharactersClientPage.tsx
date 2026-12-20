@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useDeferredValue, useEffect } from 'react'
 import Image from 'next/image'
 import {
   Search,
@@ -19,7 +19,6 @@ import {
 } from 'lucide-react'
 import { CHARACTERS, type Character } from '@/data/characters'
 import { soundFx } from '@/components/GtaSoundEffects'
-import AffiliateBanner from '@/components/AffiliateBanner'
 
 export type DossierTheme = 'sunset' | 'noir' | 'cyan' | 'everglades'
 
@@ -52,11 +51,26 @@ const THEME_STYLES: Record<DossierTheme, { border: string; glow: string; accent:
 
 export default function CharactersClientPage({}: { locale?: string }) {
   const [search, setSearch] = useState('')
+  const deferredSearch = useDeferredValue(search)
   const [roleFilter, setRoleFilter] = useState<string>('all')
   const [selectedChar, setSelectedChar] = useState<Character | null>(null)
   const [modalTab, setModalTab] = useState<'overview' | 'stats' | 'relationships' | 'quotes' | 'outfits' | 'missions'>('overview')
   const [dossierTheme, setDossierTheme] = useState<DossierTheme>('sunset')
   const [imgErrors, setImgErrors] = useState<Record<string, boolean>>({})
+
+  useEffect(() => {
+    if (!selectedChar) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedChar(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [selectedChar])
 
   const handleImgError = (id: string) => {
     setImgErrors((prev) => ({ ...prev, [id]: true }))
@@ -65,9 +79,9 @@ export default function CharactersClientPage({}: { locale?: string }) {
   const filteredCharacters = useMemo(() => {
     return CHARACTERS.filter((c) => {
       if (roleFilter !== 'all' && c.roleCategory !== roleFilter) return false
-      if (!search.trim()) return true
+      if (!deferredSearch.trim()) return true
 
-      const query = search.toLowerCase()
+      const query = deferredSearch.toLowerCase()
       const inName = c.name.toLowerCase().includes(query)
       const inNick = c.nickname.toLowerCase().includes(query)
       const inRole = c.roleCategory.toLowerCase().includes(query)
@@ -78,7 +92,7 @@ export default function CharactersClientPage({}: { locale?: string }) {
 
       return inName || inNick || inRole || inOcc || inVoice || inAffil || inQuotes
     })
-  }, [search, roleFilter])
+  }, [deferredSearch, roleFilter])
 
   const getStatColor = (val: number) => {
     if (val >= 90) return 'from-neon-flamingo to-sunset-orange'
@@ -141,12 +155,6 @@ export default function CharactersClientPage({}: { locale?: string }) {
           </div>
         </div>
 
-        {/* AFFILIATE BANNERS - Desktop Only */}
-        <div className="hidden md:flex flex-row justify-center items-center gap-4 py-2">
-          <AffiliateBanner variant="gaming-gear" className="max-w-md w-full" />
-          <AffiliateBanner variant="preorder" className="max-w-md w-full" />
-        </div>
-
         {/* 2. Search & Controls */}
         <div className="bg-deep-teal/30 p-6 rounded-3xl border border-deep-teal/60 shadow-xl space-y-6">
           <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
@@ -154,11 +162,15 @@ export default function CharactersClientPage({}: { locale?: string }) {
             <div className="relative w-full md:max-w-md">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-off-white/40" />
               <input
-                type="text"
+                type="search"
+                name="character-search"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="Search characters"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by name, alias, occupation, voice actor, quotes..."
-                className="w-full bg-midnight-teal/80 border border-deep-teal rounded-2xl pl-11 pr-10 py-3 text-xs sm:text-sm text-off-white placeholder:text-off-white/40 focus:outline-none focus:border-neon-flamingo transition"
+                placeholder="Search name, alias, occupation, quote…"
+                className="w-full bg-midnight-teal/90 border border-deep-teal rounded-2xl pl-11 pr-10 py-3 text-xs sm:text-sm text-off-white placeholder:text-off-white/40 focus-visible:border-neon-flamingo transition-colors"
               />
               {search && (
                 <button
@@ -172,7 +184,7 @@ export default function CharactersClientPage({}: { locale?: string }) {
             </div>
 
             {/* Role Classification Filter Pills */}
-            <div className="flex items-center gap-1.5 p-1 bg-midnight-teal/80 border border-deep-teal rounded-2xl w-full md:w-auto overflow-x-auto">
+            <div className="flex items-center sm:flex-wrap gap-1.5 p-1 bg-midnight-teal/80 border border-deep-teal rounded-2xl w-full md:w-auto overflow-x-auto sm:overflow-visible no-scrollbar">
               {[
                 { id: 'all', label: 'All Roster (10)' },
                 { id: 'Protagonist', label: 'Protagonists' },
@@ -202,14 +214,15 @@ export default function CharactersClientPage({}: { locale?: string }) {
             const hasImgError = imgErrors[char.id]
 
             return (
-              <div
+              <button
                 key={char.id}
+                type="button"
                 onClick={() => {
                   soundFx.playClick()
                   setSelectedChar(char)
                   setModalTab('overview')
                 }}
-                className="group bg-deep-teal/25 hover:bg-deep-teal/45 border border-deep-teal/70 hover:border-neon-flamingo/50 rounded-3xl p-5 space-y-4 transition duration-300 cursor-pointer flex flex-col justify-between hover:-translate-y-1 hover:shadow-[0_10px_30px_rgba(255,61,129,0.15)] btn-vice"
+                className="performance-card text-left group bg-deep-teal/30 hover:bg-deep-teal/55 border border-deep-teal/70 hover:border-neon-flamingo/50 rounded-3xl p-5 space-y-4 transition-[transform,background-color,border-color] duration-200 cursor-pointer flex flex-col justify-between hover:-translate-y-0.5 btn-vice"
               >
                 <div className="space-y-4">
                   {/* Portrait & Badges */}
@@ -311,11 +324,11 @@ export default function CharactersClientPage({}: { locale?: string }) {
                 </div>
 
                 {/* Inspect Link */}
-                <div className="pt-3 border-t border-deep-teal/40 flex items-center justify-between text-xs font-mono uppercase text-off-white/50 group-hover:text-sunset-orange transition">
+                <div className="pt-3 border-t border-deep-teal/40 flex items-center justify-between text-xs font-mono uppercase text-off-white/50 group-hover:text-sunset-orange transition-colors w-full">
                   <span>View Dossier</span>
-                  <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                  <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" aria-hidden="true" />
                 </div>
-              </div>
+              </button>
             )
           })}
         </div>
@@ -344,15 +357,22 @@ export default function CharactersClientPage({}: { locale?: string }) {
 
       {/* 4. Interactive Character Detail Modal */}
       {selectedChar && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${selectedChar.name} character dossier`}
+          className="fixed inset-0 z-[250] flex items-center justify-center p-4 sm:p-6 overflow-y-auto overscroll-contain animate-fade-in"
+        >
           {/* Backdrop */}
-          <div
-            className="fixed inset-0 bg-black/80 backdrop-blur-md transition-opacity"
+          <button
+            type="button"
+            aria-label="Close character dossier"
+            className="fixed inset-0 bg-black/82 cursor-default"
             onClick={() => setSelectedChar(null)}
           />
 
           {/* Modal Card with Dynamic Dossier Theme */}
-          <div className={`relative bg-midnight-teal/95 border ${THEME_STYLES[dossierTheme].border} ${THEME_STYLES[dossierTheme].glow} rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto z-10 space-y-6 p-6 sm:p-8 backdrop-blur-xl transition-all duration-300`}>
+          <div className={`relative bg-midnight-teal border ${THEME_STYLES[dossierTheme].border} ${THEME_STYLES[dossierTheme].glow} rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto overscroll-contain z-10 space-y-6 p-6 sm:p-8 transition-colors duration-200`}>
             {/* Close Button */}
             <button
               onClick={() => setSelectedChar(null)}
@@ -526,7 +546,7 @@ export default function CharactersClientPage({}: { locale?: string }) {
                     <div className="p-5 rounded-2xl bg-midnight-teal/90 border border-deep-teal/80 shadow-inner space-y-3">
                       <div className="flex items-center justify-between border-b border-deep-teal/60 pb-2">
                         <h4 className="text-xs font-mono uppercase text-sunset-orange tracking-widest flex items-center gap-2">
-                          <span className="w-1.5 h-1.5 rounded-full bg-sunset-orange animate-ping" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-sunset-orange" aria-hidden="true" />
                           Leonida Field Intelligence &bull; Dossier Briefing
                         </h4>
                         <span className="text-[10px] font-mono text-off-white/40 uppercase">Official DOC / VCPD Record</span>

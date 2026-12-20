@@ -15,12 +15,12 @@ export default function KofiButton({ variant = 'compact', className = '' }: Kofi
         href={KOFI_URL}
         target="_blank"
         rel="noopener noreferrer"
-        className={`group flex items-center gap-3 px-5 py-3.5 rounded-2xl bg-[#FF5E5B]/10 hover:bg-[#FF5E5B]/20 border border-[#FF5E5B]/30 hover:border-[#FF5E5B]/60 transition-all duration-200 no-underline ${className}`}
+        className={`group flex items-center gap-3 px-5 py-3.5 rounded-2xl bg-[#FF5E5B]/10 hover:bg-[#FF5E5B]/20 border border-[#FF5E5B]/30 hover:border-[#FF5E5B]/60 transition-[background-color,border-color] duration-150 no-underline ${className}`}
       >
-        <Heart className="w-5 h-5 text-[#FF5E5B] fill-current group-hover:scale-110 transition-transform" />
+        <Heart className="w-5 h-5 text-[#FF5E5B] fill-current group-hover:scale-110 transition-transform" aria-hidden="true" />
         <div>
           <p className="text-sm font-bold text-off-white">Support GTA Hub</p>
-          <p className="text-[11px] text-off-white/50 font-mono">Buy us a coffee on Ko-fi — keeps the site running</p>
+          <p className="text-[11px] text-off-white/55 font-mono">Buy us a coffee on Ko-fi — keeps the site running</p>
         </div>
       </a>
     )
@@ -32,10 +32,10 @@ export default function KofiButton({ variant = 'compact', className = '' }: Kofi
       target="_blank"
       rel="noopener noreferrer"
       title="Support GTA Hub on Ko-fi"
-      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold font-mono uppercase tracking-wider bg-[#FF5E5B]/15 hover:bg-[#FF5E5B]/25 text-[#FF5E5B] border border-[#FF5E5B]/30 hover:border-[#FF5E5B]/60 transition-all duration-200 no-underline shrink-0 ${className}`}
+      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold font-mono uppercase tracking-wider bg-[#FF5E5B]/15 hover:bg-[#FF5E5B]/25 text-[#FF5E5B] border border-[#FF5E5B]/30 hover:border-[#FF5E5B]/60 transition-[background-color,border-color] duration-150 no-underline shrink-0 ${className}`}
     >
-      <Heart className="w-3 h-3 fill-current" />
-      Support
+      <Heart className="w-3 h-3 fill-current" aria-hidden="true" />
+      <span>Support</span>
     </a>
   )
 }

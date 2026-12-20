@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { ShieldAlert, Zap, Radio, CheckCircle2, Lock, X, RefreshCw } from 'lucide-react'
 import { soundFx } from './GtaSoundEffects'
 
@@ -32,6 +32,23 @@ export default function GtaHackingPuzzle({
   // Stage 5: Transponder flush progress
   const [flushProgress, setFlushProgress] = useState(0)
   const [isFlushing, setIsFlushing] = useState(false)
+  const flushIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKeyDown)
+      if (flushIntervalRef.current) clearInterval(flushIntervalRef.current)
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current)
+    }
+  }, [onClose])
 
   // Stage 1 solver
   const handleSolveStage1 = () => {
@@ -55,7 +72,8 @@ export default function GtaHackingPuzzle({
         setUserSequence([])
         onReduceStar()
       } else {
-        setTimeout(() => setUserSequence([]), 400)
+        if (resetTimerRef.current) clearTimeout(resetTimerRef.current)
+        resetTimerRef.current = setTimeout(() => setUserSequence([]), 400)
       }
     }
   }
@@ -90,11 +108,12 @@ export default function GtaHackingPuzzle({
     soundFx.playSpray()
     setIsFlushing(true)
     let p = 0
-    const interval = setInterval(() => {
+    if (flushIntervalRef.current) clearInterval(flushIntervalRef.current)
+    flushIntervalRef.current = setInterval(() => {
       p += 20
       setFlushProgress(p)
       if (p >= 100) {
-        clearInterval(interval)
+        if (flushIntervalRef.current) clearInterval(flushIntervalRef.current)
         setIsFlushing(false)
         soundFx.playCash()
         onReduceStar()
@@ -103,41 +122,48 @@ export default function GtaHackingPuzzle({
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in-up">
-      <div className="relative w-full max-w-lg bg-[#07080E] border-2 border-neon-flamingo rounded-3xl p-6 sm:p-8 shadow-[0_0_60px_rgba(255,42,133,0.5)] space-y-6">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="VCPD tactical frequency cipher"
+      className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/82 animate-fade-in-up"
+    >
+      <div className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain bg-[#07080E] border-2 border-neon-flamingo rounded-3xl p-6 sm:p-8 shadow-[0_0_40px_rgba(255,42,133,0.4)] space-y-6">
         {/* Header with Close Button */}
         <div className="flex items-start justify-between border-b border-deep-teal/70 pb-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full bg-rose-500 animate-ping" />
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-500" aria-hidden="true" />
               <span className="text-xs font-mono text-neon-flamingo font-bold tracking-widest uppercase">
                 VCPD TACTICAL FREQUENCY CIPHER • HEAT EVASION
               </span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-display uppercase tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-neon-flamingo via-sunset-orange to-palm-teal">
-              {currentStars === 0 ? 'HEAT FULLY EVADED' : 'SURRENDER NOW !!'}
+              {currentStars === 0 ? 'HEAT FULLY EVADED' : 'SURRENDER NOW'}
             </h2>
           </div>
 
           <button
+            type="button"
             onClick={onClose}
             aria-label="Close lockdown window"
-            className="p-2 rounded-xl bg-midnight-teal/80 border border-deep-teal hover:border-neon-flamingo/50 text-off-white/60 hover:text-white transition"
+            className="p-2 rounded-xl bg-midnight-teal/90 border border-deep-teal hover:border-neon-flamingo/50 text-off-white/70 hover:text-white transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Live Heat Stars Meter */}
-        <div className="flex items-center justify-between p-3 rounded-2xl bg-midnight-teal/80 border border-deep-teal">
+        <div className="flex items-center justify-between p-3 rounded-2xl bg-midnight-teal/90 border border-deep-teal">
           <span className="text-xs font-mono uppercase text-off-white/60">Active Heat Status:</span>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1" aria-label={`${currentStars} of 5 stars`}>
             {[1, 2, 3, 4, 5].map((s) => (
               <span
                 key={s}
-                className={`text-xl transition-all select-none ${
+                aria-hidden="true"
+                className={`text-xl transition-colors select-none ${
                   s <= currentStars
-                    ? 'text-neon-flamingo filter drop-shadow-[0_0_10px_#ff2a85] animate-pulse'
+                    ? 'text-neon-flamingo'
                     : 'text-off-white/10'
                 }`}
               >
@@ -297,8 +323,8 @@ export default function GtaHackingPuzzle({
 
             <div className="h-3 w-full bg-midnight-teal rounded-full overflow-hidden border border-deep-teal">
               <div
-                className="h-full bg-gradient-to-r from-palm-teal via-sunset-orange to-neon-flamingo transition-all duration-150"
-                style={{ width: `${flushProgress}%` }}
+                className="h-full w-full origin-left bg-gradient-to-r from-palm-teal via-sunset-orange to-neon-flamingo transition-transform duration-150"
+                style={{ transform: `scaleX(${flushProgress / 100})` }}
               />
             </div>
 

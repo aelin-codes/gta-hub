@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation'
 import { Heart, Play, Clock, ArrowLeft, ExternalLink, Calendar, Check, UserPlus } from 'lucide-react'
 import Image from 'next/image'
 import { createClient } from '@/utils/supabase/client'
-import AdBanner from '@/components/AdBanner'
 import AgeBypassPlayer from '@/components/AgeBypassPlayer'
 
 interface Timestamp {
@@ -39,7 +38,6 @@ export default function VideoDetailClient({ video, locale }: { video: Video; loc
   const [isPlaying, setIsPlaying] = useState(false)
   const [activeTimestamp, setActiveTimestamp] = useState<number | null>(null)
   const [user, setUser] = useState<UserProfile | null>(null)
-  const [isPremium, setIsPremium] = useState(false)
 
   useEffect(() => {
     const supabase = createClient()
@@ -70,17 +68,6 @@ export default function VideoDetailClient({ video, locale }: { video: Video; loc
             .maybeSingle()
 
           setIsFollowingCreator(!!fol)
-
-          // Fetch is_premium status
-          const { data: profile } = await supabase
-            .from('users')
-            .select('is_premium')
-            .eq('id', session.user.id)
-            .maybeSingle()
-          
-          if (profile) {
-            setIsPremium(!!profile.is_premium)
-          }
         }
       } catch (err) {
         console.error('Error fetching favorite status:', err)
@@ -213,10 +200,12 @@ export default function VideoDetailClient({ video, locale }: { video: Video; loc
                   <div className="absolute inset-0 bg-black/40 group-hover:bg-black/20 transition duration-300" />
                   
                   <button
+                    type="button"
+                    aria-label={`Play ${video.title}`}
                     onClick={() => handlePlayClick()}
-                    className="absolute z-10 p-5 bg-neon-flamingo hover:bg-sunset-orange text-white rounded-full transition-all duration-300 hover:scale-110 shadow-lg"
+                    className="absolute z-10 p-5 bg-neon-flamingo hover:bg-sunset-orange text-white rounded-full transition-[transform,background-color] duration-200 hover:scale-105 active:scale-95 shadow-lg"
                   >
-                    <Play className="w-8 h-8 fill-current translate-x-0.5" />
+                    <Play className="w-8 h-8 fill-current translate-x-0.5" aria-hidden="true" />
                   </button>
                 </div>
               )}
@@ -318,15 +307,6 @@ export default function VideoDetailClient({ video, locale }: { video: Video; loc
                 All video content is parsed, aggregated, and embedded from official video platforms. Support the creators by visiting their channels directly.
               </p>
             </div>
-
-            {!isPremium && (
-              <div className="space-y-2">
-                <h3 className="text-xs uppercase font-mono tracking-widest text-off-white/40">
-                  Sponsored Advertisement
-                </h3>
-                <AdBanner slot="sidebar-detail" format="rectangle" />
-              </div>
-            )}
           </aside>
 
         </div>

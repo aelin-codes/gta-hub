@@ -10,9 +10,7 @@ export default function ScrollReveal({ children, className = '' }: { children: R
     const el = ref.current
     if (!el) return
 
-    // Respect reduced motion settings
-    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
-    if (mediaQuery.matches) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setIsRevealed(true)
       return
     }
@@ -24,7 +22,7 @@ export default function ScrollReveal({ children, className = '' }: { children: R
           observer.unobserve(el)
         }
       },
-      { threshold: 0.05, rootMargin: '0px 0px -20px 0px' }
+      { threshold: 0.02, rootMargin: '60px 0px' }
     )
 
     observer.observe(el)
@@ -34,8 +32,8 @@ export default function ScrollReveal({ children, className = '' }: { children: R
   return (
     <div
       ref={ref}
-      className={`transition-all duration-700 ease-out hover:z-40 focus-within:z-40 relative ${
-        isRevealed ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'
+      className={`transition-[opacity,transform] duration-300 ease-out relative ${
+        isRevealed ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
       } ${className}`}
     >
       {children}

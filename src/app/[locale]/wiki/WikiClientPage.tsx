@@ -1,13 +1,11 @@
 'use client'
 
-import { useRef, useState, type PointerEvent, type WheelEvent } from 'react'
+import { useEffect, useRef, useState, useCallback, type PointerEvent } from 'react'
 import Image from 'next/image'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Map, Users, Car, Zap, Crosshair, ArrowRight, ExternalLink, ChevronRight, Film, Play } from 'lucide-react'
 import Link from 'next/link'
 import { CHARACTERS } from '@/data/characters'
 import { soundFx } from '@/components/GtaSoundEffects'
-import AffiliateBanner from '@/components/AffiliateBanner'
 
 type POIType = 'landmark' | 'mission' | 'easter-egg'
 
@@ -679,43 +677,118 @@ export default function WikiClientPage({ locale }: { locale: string }) {
   const [filter, setFilter] = useState<FilterType>('all')
   const [mapStyle, setMapStyle] = useState<'topographic' | 'satellite'>('satellite')
   const [charEra, setCharEra] = useState<'all' | 'GTA 6'>('GTA 6')
-  const [pan, setPan] = useState({ x: 0, y: 0 })
   const [scale, setScale] = useState(1)
   const [isDragging, setIsDragging] = useState(false)
+  const mapViewportRef = useRef<HTMLDivElement>(null)
+  const mapLayerRef = useRef<HTMLDivElement>(null)
+  const panRef = useRef({ x: 0, y: 0 })
+  const scaleRef = useRef(1)
   const dragStart = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null)
-  const shouldReduceMotion = useReducedMotion()
+  const dragRafRef = useRef<number | null>(null)
+
+  const applyMapTransform = useCallback((instant = false) => {
+    const layer = mapLayerRef.current
+    if (!layer) return
+    layer.style.transition = instant ? 'none' : 'transform 140ms ease-out'
+    layer.style.transform = `translate3d(${panRef.current.x.toFixed(1)}px, ${panRef.current.y.toFixed(1)}px, 0) scale(${scaleRef.current.toFixed(3)})`
+  }, [])
+
+  const updateScale = useCallback((next: number) => {
+    const clamped = Math.min(3, Math.max(0.6, Number(next.toFixed(2))))
+    scaleRef.current = clamped
+    setScale(clamped)
+    applyMapTransform(false)
+  }, [applyMapTransform])
+
+  const resetView = useCallback(() => {
+    panRef.current = { x: 0, y: 0 }
+    scaleRef.current = 1
+    setScale(1)
+    applyMapTransform(false)
+  }, [applyMapTransform])
+
+  // Native non-passive wheel listener so zooming never scrolls the page underneath
+  useEffect(() => {
+    const viewport = mapViewportRef.current
+    if (!viewport || activeTab !== 'map') return
+    const onWheel = (event: globalThis.WheelEvent) => {
+      event.preventDefault()
+      updateScale(scaleRef.current - event.deltaY * 0.0012)
+    }
+    viewport.addEventListener('wheel', onWheel, { passive: false })
+    return () => viewport.removeEventListener('wheel', onWheel)
+  }, [activeTab, updateScale])
+
+  useEffect(() => {
+    return () => {
+      if (dragRafRef.current !== null) cancelAnimationFrame(dragRafRef.current)
+    }
+  }, [])
 
   const filteredPOIS = POIS.filter((poi) => filter === 'all' || poi.type === filter)
 
-  const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
-    event.preventDefault()
-    setScale((prev) => Math.min(3, Math.max(0.5, prev - event.deltaY * 0.001)))
-  }
-
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
+    if ((event.target as HTMLElement).closest('button')) return
     setIsDragging(true)
+    event.currentTarget.setPointerCapture?.(event.pointerId)
     dragStart.current = {
       x: event.clientX,
       y: event.clientY,
-      panX: pan.x,
-      panY: pan.y,
+      panX: panRef.current.x,
+      panY: panRef.current.y,
     }
   }
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (!isDragging || !dragStart.current) return
-    const dx = event.clientX - dragStart.current.x
-    const dy = event.clientY - dragStart.current.y
-    setPan({
-      x: dragStart.current.panX + dx,
-      y: dragStart.current.panY + dy,
-    })
+    if (!dragStart.current) return
+    panRef.current = {
+      x: dragStart.current.panX + (event.clientX - dragStart.current.x),
+      y: dragStart.current.panY + (event.clientY - dragStart.current.y),
+    }
+    if (dragRafRef.current === null) {
+      dragRafRef.current = requestAnimationFrame(() => {
+        dragRafRef.current = null
+        applyMapTransform(true)
+      })
+    }
   }
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    if (!dragStart.current) return
+    event.currentTarget.releasePointerCapture?.(event.pointerId)
     setIsDragging(false)
     dragStart.current = null
+  }
+
+  const handleMapKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = 40
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      panRef.current.y += step
+      applyMapTransform(false)
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      panRef.current.y -= step
+      applyMapTransform(false)
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      panRef.current.x += step
+      applyMapTransform(false)
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      panRef.current.x -= step
+      applyMapTransform(false)
+    } else if (event.key === '+' || event.key === '=') {
+      event.preventDefault()
+      updateScale(scaleRef.current + 0.25)
+    } else if (event.key === '-') {
+      event.preventDefault()
+      updateScale(scaleRef.current - 0.25)
+    } else if (event.key === '0') {
+      event.preventDefault()
+      resetView()
+    }
   }
 
   const wikiCharacters = CHARACTERS.filter((c) => {
@@ -758,7 +831,7 @@ export default function WikiClientPage({ locale }: { locale: string }) {
                       soundFx.playClick()
                       setActiveTab(tab.id as Tab)
                     }}
-                    className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-mono uppercase tracking-wider transition-all duration-200 ${
+                    className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-mono uppercase tracking-wider transition-colors duration-150 ${
                       activeTab === tab.id
                         ? 'bg-gradient-to-r from-neon-flamingo to-sunset-orange text-white font-bold shadow-lg'
                         : 'text-off-white/60 hover:text-off-white hover:bg-white/5'
@@ -793,80 +866,75 @@ export default function WikiClientPage({ locale }: { locale: string }) {
           </div>
         </div>
 
-        {/* AFFILIATE BANNERS - Desktop Only */}
-        <div className="hidden md:flex flex-row justify-center items-center gap-4 py-2">
-          <AffiliateBanner variant="controller" className="max-w-md w-full" />
-          <AffiliateBanner variant="general" className="max-w-md w-full" />
-        </div>
-
         {/* TAB CONTENTS */}
         <div>
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeTab}
-              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: -10 }}
-              transition={{ duration: 0.2 }}
-            >
+          <div key={activeTab} className="animate-page-enter">
               {/* TAB 1: INTERACTIVE MAP */}
               {activeTab === 'map' && (
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
                   {/* Left 2 Cols: The Interactive Canvas */}
                   <div className="lg:col-span-2 space-y-4">
                     <div
-                      onWheel={handleWheel}
+                      ref={mapViewportRef}
+                      tabIndex={0}
+                      role="region"
+                      aria-label="Interactive Leonida map. Use arrow keys to pan, plus or minus to zoom, zero to reset."
+                      onKeyDown={handleMapKeyDown}
                       onPointerDown={handlePointerDown}
                       onPointerMove={handlePointerMove}
                       onPointerUp={handlePointerUp}
-                      className="relative aspect-[4/3] sm:aspect-[16/10] w-full rounded-3xl overflow-hidden border border-deep-teal bg-black shadow-2xl cursor-grab active:cursor-grabbing select-none touch-none"
+                      onPointerCancel={handlePointerUp}
+                      className={`relative aspect-[4/3] sm:aspect-[16/10] w-full rounded-3xl overflow-hidden border border-deep-teal bg-black shadow-2xl select-none touch-none ${
+                        isDragging ? 'cursor-grabbing' : 'cursor-grab'
+                      }`}
                     >
                       {/* Zoom & Style controls */}
                       <div className="absolute top-4 right-4 z-20 flex flex-col gap-2">
                         <button
+                          type="button"
                           onClick={() => {
                             soundFx.playClick()
                             setMapStyle(s => s === 'topographic' ? 'satellite' : 'topographic')
                           }}
                           aria-label="Toggle map cartography style"
-                          className="px-2 py-1.5 rounded-lg bg-midnight-teal/90 border border-deep-teal hover:border-palm-teal/60 text-[10px] font-mono text-palm-teal hover:text-white flex items-center justify-center gap-1 backdrop-blur shadow-lg transition"
+                          className="px-2 py-1.5 rounded-lg bg-midnight-teal/95 border border-deep-teal hover:border-palm-teal/60 text-[10px] font-mono text-palm-teal hover:text-white flex items-center justify-center gap-1 shadow-lg transition-colors"
                           title="Toggle between Topographic Atlas and Satellite Radar"
                         >
                           <span>{mapStyle === 'topographic' ? '🗺️ Atlas' : '🛰️ Radar'}</span>
                         </button>
                         <button
-                          onClick={() => setScale((s) => Math.min(3, s + 0.25))}
+                          type="button"
+                          onClick={() => updateScale(scaleRef.current + 0.25)}
                           aria-label="Zoom in"
-                          className="w-8 h-8 rounded-lg bg-midnight-teal/80 border border-deep-teal text-off-white hover:text-neon-flamingo flex items-center justify-center text-sm font-bold backdrop-blur transition"
+                          className="w-8 h-8 rounded-lg bg-midnight-teal/95 border border-deep-teal text-off-white hover:text-neon-flamingo flex items-center justify-center text-sm font-bold transition-colors"
                         >
                           +
                         </button>
                         <button
-                          onClick={() => setScale((s) => Math.max(0.5, s - 0.25))}
+                          type="button"
+                          onClick={() => updateScale(scaleRef.current - 0.25)}
                           aria-label="Zoom out"
-                          className="w-8 h-8 rounded-lg bg-midnight-teal/80 border border-deep-teal text-off-white hover:text-neon-flamingo flex items-center justify-center text-sm font-bold backdrop-blur transition"
+                          className="w-8 h-8 rounded-lg bg-midnight-teal/95 border border-deep-teal text-off-white hover:text-neon-flamingo flex items-center justify-center text-sm font-bold transition-colors"
                         >
                           -
                         </button>
                         <button
-                          onClick={() => {
-                            setScale(1)
-                            setPan({ x: 0, y: 0 })
-                          }}
+                          type="button"
+                          onClick={resetView}
                           aria-label="Reset zoom"
-                          className="px-2 py-1 rounded-lg bg-midnight-teal/80 border border-deep-teal text-[10px] font-mono text-off-white/70 hover:text-off-white backdrop-blur transition"
+                          className="px-2 py-1 rounded-lg bg-midnight-teal/95 border border-deep-teal text-[10px] font-mono text-off-white/80 hover:text-off-white transition-colors tabular-nums"
                         >
-                          Reset
+                          {Math.round(scale * 100)}%
                         </button>
                       </div>
 
-                      {/* Transform Container */}
+                      {/* Transform Container — driven directly via rAF ref during drags */}
                       <div
-                        className="w-full h-full relative"
+                        ref={mapLayerRef}
+                        className="w-full h-full relative will-change-transform"
                         style={{
-                          transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`,
+                          transform: 'translate3d(0px, 0px, 0px) scale(1)',
                           transformOrigin: 'center center',
-                          transition: isDragging ? 'none' : 'transform 0.15s ease-out',
                         }}
                       >
                         {/* Map Background image - Next.js optimized high-res asset */}
@@ -885,21 +953,23 @@ export default function WikiClientPage({ locale }: { locale: string }) {
                         {filteredPOIS.map((poi) => (
                           <button
                             key={poi.name}
+                            type="button"
                             aria-label={poi.name}
+                            aria-pressed={selectedPOI?.name === poi.name}
                             onClick={(e) => {
                               e.stopPropagation()
                               setSelectedPOI(poi)
                             }}
                             style={{ left: `${poi.x}%`, top: `${poi.y}%` }}
-                            className={`absolute -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-sm border-2 transition-all duration-200 shadow-lg group/pin z-10 ${
+                            className={`absolute -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-sm border-2 transition-transform duration-150 shadow-lg group/pin z-10 ${
                               poi.type === 'landmark'
-                                ? 'bg-palm-teal/80 border-palm-teal'
+                                ? 'bg-palm-teal/90 border-palm-teal'
                                 : poi.type === 'easter-egg'
-                                ? 'bg-neon-flamingo/80 border-neon-flamingo'
-                                : 'bg-sunset-orange/80 border-sunset-orange'
+                                ? 'bg-neon-flamingo/90 border-neon-flamingo'
+                                : 'bg-sunset-orange/90 border-sunset-orange'
                             } ${
                               selectedPOI?.name === poi.name
-                                ? 'scale-125 ring-2 ring-white shadow-[0_0_20px_rgba(255,255,255,0.4)]'
+                                ? 'scale-125 ring-2 ring-white'
                                 : 'hover:scale-110'
                             }`}
                           >
@@ -922,7 +992,7 @@ export default function WikiClientPage({ locale }: { locale: string }) {
                         <button
                           key={filterType}
                           onClick={() => setFilter(filterType)}
-                          className={`px-3 py-1.5 rounded-full text-xs font-mono uppercase tracking-wider border transition-all ${
+                          className={`px-3 py-1.5 rounded-full text-xs font-mono uppercase tracking-wider border transition-colors ${
                             filter === filterType
                               ? filterType === 'all'
                                 ? 'bg-off-white/10 border-off-white/30 text-off-white font-bold'
@@ -1004,7 +1074,7 @@ export default function WikiClientPage({ locale }: { locale: string }) {
                     )}
 
                     {/* Scrollable POI Quick List */}
-                    <div className="bg-deep-teal/20 border border-deep-teal/60 rounded-3xl p-4 space-y-2 max-h-80 overflow-y-auto">
+                    <div className="bg-deep-teal/20 border border-deep-teal/60 rounded-3xl p-4 space-y-2 max-h-80 overflow-y-auto overscroll-contain">
                       <div className="text-[10px] font-mono uppercase text-off-white/40 px-2 pb-1 border-b border-deep-teal/40">
                         Points of Interest ({filteredPOIS.length})
                       </div>
@@ -1012,7 +1082,7 @@ export default function WikiClientPage({ locale }: { locale: string }) {
                         <button
                           key={poi.name}
                           onClick={() => setSelectedPOI(poi)}
-                          className={`w-full text-left flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all ${
+                          className={`w-full text-left flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-colors ${
                             selectedPOI?.name === poi.name
                               ? 'bg-palm-teal/20 border border-palm-teal/40 text-off-white font-semibold'
                               : 'text-off-white/60 hover:text-off-white hover:bg-deep-teal/40'
@@ -1298,8 +1368,7 @@ export default function WikiClientPage({ locale }: { locale: string }) {
                   ))}
                 </div>
               )}
-            </motion.div>
-          </AnimatePresence>
+          </div>
         </div>
 
       </div>

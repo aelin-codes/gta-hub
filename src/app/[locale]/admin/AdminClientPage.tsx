@@ -566,8 +566,8 @@ export default function AdminClientPage({ locale }: { locale: string }) {
                   required
                   value={adminEmail}
                   onChange={(e) => setAdminEmail(e.target.value)}
-                  placeholder="admin@gta6hub.com"
-                  className="w-full pl-10 pr-4 py-2.5 bg-midnight-teal border border-deep-teal focus:border-palm-teal rounded-xl text-xs text-off-white outline-none"
+                  placeholder="admin@gta6hub.com…"
+                  className="w-full pl-10 pr-4 py-2.5 bg-midnight-teal border border-deep-teal focus-visible:border-palm-teal rounded-xl text-xs text-off-white"
                 />
               </div>
             </div>
@@ -584,7 +584,7 @@ export default function AdminClientPage({ locale }: { locale: string }) {
                   value={adminPassword}
                   onChange={(e) => setAdminPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-10 pr-4 py-2.5 bg-midnight-teal border border-deep-teal focus:border-palm-teal rounded-xl text-xs text-off-white outline-none"
+                  className="w-full pl-10 pr-4 py-2.5 bg-midnight-teal border border-deep-teal focus-visible:border-palm-teal rounded-xl text-xs text-off-white"
                 />
               </div>
             </div>

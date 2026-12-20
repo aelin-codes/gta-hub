@@ -1,12 +1,8 @@
 'use client'
 
-import { useEffect, useState, useRef, useMemo } from 'react'
+import { useEffect, useState, useRef, useMemo, useDeferredValue } from 'react'
 import { useRouter } from 'next/navigation'
-import {
-  Search,
-  ArrowRight,
-  X
-} from 'lucide-react'
+import { Search, ArrowRight, X } from 'lucide-react'
 import { CHEATS } from '@/data/cheats'
 import { CHARACTERS } from '@/data/characters'
 import { VEHICLES } from '@/data/vehicles'
@@ -18,44 +14,89 @@ interface SearchItem {
   title: string
   subtitle: string
   category: 'Cheats' | 'Characters' | 'Vehicles' | 'Weapons' | 'Navigation'
-  url: string
+  path: string
   badge?: string
+  haystack: string
 }
+
+// Precompute lowercase searchable text once at module load
+const STATIC_INDEX: SearchItem[] = [
+  ...CHEATS.map((cheat) => ({
+    id: `cheat-${cheat.id}`,
+    title: `${cheat.name} (${cheat.code})`,
+    subtitle: cheat.effect,
+    category: 'Cheats' as const,
+    path: '/cheats',
+    badge: cheat.category,
+    haystack: `${cheat.name} ${cheat.code} ${cheat.description} ${cheat.effect}`.toLowerCase(),
+  })),
+  ...CHARACTERS.map((char) => ({
+    id: `char-${char.id}`,
+    title: `${char.name} — “${char.nickname}”`,
+    subtitle: `${char.profile.occupation} • ${char.roleCategory}`,
+    category: 'Characters' as const,
+    path: '/characters',
+    badge: char.roleCategory,
+    haystack: `${char.name} ${char.profile.fullName} ${char.profile.occupation} ${char.nickname}`.toLowerCase(),
+  })),
+  ...VEHICLES.map((v) => ({
+    id: `veh-${v.id}`,
+    title: `${v.name} (${v.manufacturer})`,
+    subtitle: `Analog: ${v.realWorldAnalog} • ${v.location}`,
+    category: 'Vehicles' as const,
+    path: '/database?tab=vehicles',
+    badge: v.vehicleClass,
+    haystack: `${v.name} ${v.manufacturer} ${v.realWorldAnalog} ${v.location}`.toLowerCase(),
+  })),
+  ...WEAPONS.map((w) => ({
+    id: `wep-${w.id}`,
+    title: w.name,
+    subtitle: `${w.category} • Modeled on ${w.realWorldAnalog}`,
+    category: 'Weapons' as const,
+    path: '/database?tab=weapons',
+    badge: w.category,
+    haystack: `${w.name} ${w.category} ${w.realWorldAnalog}`.toLowerCase(),
+  })),
+]
+
+const NAV_ITEMS: SearchItem[] = [
+  { id: 'nav-home', title: 'Home & Skyline Radar', subtitle: 'Countdown, live Leonida sensors, latest guides', category: 'Navigation', path: '', haystack: 'home skyline radar countdown' },
+  { id: 'nav-cheats', title: 'Cheats & Phone Dial Codes', subtitle: 'All 1-999 cell codes for vehicles, weapons, weather', category: 'Navigation', path: '/cheats', badge: 'POPULAR', haystack: 'cheats dial codes phone 1-999' },
+  { id: 'nav-database', title: 'Vehicles & Weapons Database', subtitle: 'Telemetry stats, speeds, calibers, spawn locations', category: 'Navigation', path: '/database', badge: 'NEW', haystack: 'vehicles weapons database armory garage' },
+  { id: 'nav-characters', title: 'Character Vault & Dossiers', subtitle: 'Lucia, Jason, and 10 detailed noir crime profiles', category: 'Navigation', path: '/characters', haystack: 'characters dossiers lucia jason' },
+  { id: 'nav-wiki', title: 'Leonida Atlas & Tactical Map', subtitle: 'Interactive GPS coordinates, sawgrass swamps, Vice Beach', category: 'Navigation', path: '/wiki', haystack: 'atlas map wiki leonida vice beach' },
+  { id: 'nav-library', title: 'Surveillance Video Library', subtitle: '4K trailer breakdowns, heist walk-throughs, leaks', category: 'Navigation', path: '/library', haystack: 'library videos trailers guides' },
+  { id: 'nav-articles', title: 'Editorial Lore Articles', subtitle: 'Deep dive leaks, RAGE 9 engine breakdown, 1986 vs 2026', category: 'Navigation', path: '/articles', haystack: 'articles lore news deep dive' },
+]
 
 export default function CommandPalette({ locale = 'en' }: { locale?: string }) {
   const [isOpen, setIsOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const deferredQuery = useDeferredValue(query)
   const [selectedIndex, setSelectedIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const prevFocusRef = useRef<HTMLElement | null>(null)
   const router = useRouter()
 
-  // Base navigation pages
-  const navItems: SearchItem[] = useMemo(() => [
-    { id: 'nav-home', title: 'Home & Skyline Radar', subtitle: 'Countdown, live Leonida sensors, latest guides', category: 'Navigation', url: `/${locale}` },
-    { id: 'nav-cheats', title: 'Cheats & Phone Dial Codes', subtitle: 'All 1-999 cell codes for vehicles, weapons, weather', category: 'Navigation', url: `/${locale}/cheats`, badge: 'POPULAR' },
-    { id: 'nav-database', title: 'Vehicles & Weapons Database', subtitle: 'Telemetry stats, speeds, calibers, spawn locations', category: 'Navigation', url: `/${locale}/database`, badge: 'NEW' },
-    { id: 'nav-characters', title: 'Character Vault & Dossiers', subtitle: 'Lucia, Jason, and 10 detailed noir crime profiles', category: 'Navigation', url: `/${locale}/characters` },
-    { id: 'nav-wiki', title: 'Leonida Atlas & Tactical Map', subtitle: 'Interactive GPS coordinates, sawgrass swamps, Vice Beach', category: 'Navigation', url: `/${locale}/wiki` },
-    { id: 'nav-library', title: 'Surveillance Video Library', subtitle: '4K trailer breakdowns, heist walk-throughs, leaks', category: 'Navigation', url: `/${locale}/library` },
-    { id: 'nav-articles', title: 'Editorial Lore Articles', subtitle: 'Deep dive leaks, RAGE 9 engine breakdown, 1986 vs 2026', category: 'Navigation', url: `/${locale}/articles` },
-  ], [locale])
-
-  // Open/close keyboard shortcut listener (Ctrl+K or Cmd+K)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setIsOpen((prev) => {
-          if (!prev) soundFx.playClick()
+          if (!prev) {
+            prevFocusRef.current = document.activeElement as HTMLElement | null
+            soundFx.playClick()
+          }
           return !prev
         })
-      }
-      if (e.key === 'Escape') {
+      } else if (e.key === 'Escape') {
         setIsOpen(false)
       }
     }
 
     const handleCustomOpen = () => {
+      prevFocusRef.current = document.activeElement as HTMLElement | null
       soundFx.playClick()
       setIsOpen(true)
     }
@@ -68,113 +109,55 @@ export default function CommandPalette({ locale = 'en' }: { locale?: string }) {
     }
   }, [])
 
-  // Auto-focus input on open
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 50)
-      setSelectedIndex(0)
-    } else {
+    if (!isOpen) {
       setQuery('')
+      prevFocusRef.current?.focus?.({ preventScroll: true })
+      return
+    }
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    setSelectedIndex(0)
+    // Avoid auto-opening mobile virtual keyboard abruptly; focus cleanly on fine pointers
+    if (window.matchMedia('(pointer: fine)').matches) {
+      requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }))
+    }
+    return () => {
+      document.body.style.overflow = prevOverflow
     }
   }, [isOpen])
 
-  // Search results aggregation
   const results = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) {
-      return navItems
+    const q = deferredQuery.trim().toLowerCase()
+    if (!q) return NAV_ITEMS
+
+    const matches: SearchItem[] = []
+    for (let i = 0; i < STATIC_INDEX.length && matches.length < 12; i++) {
+      if (STATIC_INDEX[i].haystack.includes(q)) {
+        matches.push(STATIC_INDEX[i])
+      }
     }
-
-    const items: SearchItem[] = []
-
-    // 1. Cheats
-    CHEATS.forEach((cheat) => {
-      if (
-        cheat.name.toLowerCase().includes(q) ||
-        cheat.code.includes(q) ||
-        cheat.description.toLowerCase().includes(q) ||
-        cheat.effect.toLowerCase().includes(q)
-      ) {
-        items.push({
-          id: `cheat-${cheat.id}`,
-          title: `${cheat.name} (${cheat.code})`,
-          subtitle: cheat.effect,
-          category: 'Cheats',
-          url: `/${locale}/cheats`,
-          badge: cheat.category,
-        })
+    for (let i = 0; i < NAV_ITEMS.length && matches.length < 12; i++) {
+      if (NAV_ITEMS[i].haystack.includes(q)) {
+        matches.push(NAV_ITEMS[i])
       }
-    })
+    }
+    return matches
+  }, [deferredQuery])
 
-    // 2. Characters
-    CHARACTERS.forEach((char) => {
-      if (
-        char.name.toLowerCase().includes(q) ||
-        char.profile.fullName.toLowerCase().includes(q) ||
-        char.profile.occupation.toLowerCase().includes(q) ||
-        char.nickname.toLowerCase().includes(q)
-      ) {
-        items.push({
-          id: `char-${char.id}`,
-          title: `${char.name} — "${char.nickname}"`,
-          subtitle: `${char.profile.occupation} • ${char.roleCategory}`,
-          category: 'Characters',
-          url: `/${locale}/characters`,
-          badge: char.roleCategory,
-        })
-      }
-    })
+  // Keep keyboard-selected item scrolled into view
+  useEffect(() => {
+    if (!isOpen || !listRef.current) return
+    const activeEl = listRef.current.querySelector<HTMLButtonElement>(`[data-idx="${selectedIndex}"]`)
+    activeEl?.scrollIntoView({ block: 'nearest' })
+  }, [selectedIndex, isOpen])
 
-    // 3. Vehicles
-    VEHICLES.forEach((v) => {
-      if (
-        v.name.toLowerCase().includes(q) ||
-        v.manufacturer.toLowerCase().includes(q) ||
-        v.realWorldAnalog.toLowerCase().includes(q)
-      ) {
-        items.push({
-          id: `veh-${v.id}`,
-          title: `${v.name} (${v.manufacturer})`,
-          subtitle: `Analog: ${v.realWorldAnalog} • ${v.location}`,
-          category: 'Vehicles',
-          url: `/${locale}/database`,
-          badge: v.vehicleClass,
-        })
-      }
-    })
+  const navigateTo = (item: SearchItem) => {
+    soundFx.playClick()
+    setIsOpen(false)
+    router.push(`/${locale}${item.path}`)
+  }
 
-    // 4. Weapons
-    WEAPONS.forEach((w) => {
-      if (
-        w.name.toLowerCase().includes(q) ||
-        w.category.toLowerCase().includes(q) ||
-        w.realWorldAnalog.toLowerCase().includes(q)
-      ) {
-        items.push({
-          id: `wep-${w.id}`,
-          title: w.name,
-          subtitle: `${w.category} • Modeled on ${w.realWorldAnalog}`,
-          category: 'Weapons',
-          url: `/${locale}/database`,
-          badge: w.category,
-        })
-      }
-    })
-
-    // 5. Navigation Items
-    navItems.forEach((nav) => {
-      if (
-        nav.title.toLowerCase().includes(q) ||
-        nav.subtitle.toLowerCase().includes(q)
-      ) {
-        items.push(nav)
-      }
-    })
-
-    return items.slice(0, 12)
-  }, [query, navItems, locale])
-
-  // Key navigation for results
   const handleInputKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -185,58 +168,71 @@ export default function CommandPalette({ locale = 'en' }: { locale?: string }) {
     } else if (e.key === 'Enter') {
       e.preventDefault()
       const selected = results[selectedIndex]
-      if (selected) {
-        soundFx.playClick()
-        setIsOpen(false)
-        router.push(selected.url)
-      }
+      if (selected) navigateTo(selected)
     }
   }
 
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-start justify-center pt-16 sm:pt-24 px-4 bg-black/75 backdrop-blur-md">
-      {/* Background click to dismiss */}
-      <div className="absolute inset-0" onClick={() => setIsOpen(false)} />
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Quick search"
+      className="fixed inset-0 z-[200] flex items-start justify-center pt-16 sm:pt-24 px-4 bg-black/80 animate-fade-in"
+    >
+      <button
+        type="button"
+        aria-label="Close quick search"
+        className="absolute inset-0 cursor-default"
+        onClick={() => setIsOpen(false)}
+      />
 
-      {/* Palette Container */}
-      <div className="relative w-full max-w-2xl bg-[#0B121D] border border-palm-teal/40 rounded-3xl shadow-[0_0_50px_rgba(0,229,255,0.25)] overflow-hidden flex flex-col z-10 animate-in fade-in zoom-in-95 duration-150">
-        
-        {/* Header Search Input */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-deep-teal bg-[#07090E]/80">
-          <Search className="w-5 h-5 text-palm-teal shrink-0 animate-pulse" />
+      <div className="relative w-full max-w-2xl bg-[#0B121D] border border-palm-teal/40 rounded-3xl shadow-[0_0_40px_rgba(0,229,255,0.2)] overflow-hidden flex flex-col z-10 animate-fade-in-up">
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-deep-teal bg-[#07090E] focus-within:border-palm-teal transition-colors">
+          <Search className="w-5 h-5 text-palm-teal shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
-            type="text"
+            type="search"
+            name="command-search"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label="Search cheats, characters, vehicles, weapons, or pages"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value)
               setSelectedIndex(0)
             }}
             onKeyDown={handleInputKeyDown}
-            placeholder="Type command or query (e.g. Cheetah, Lucia, 1-999, Weapons, Atlas)..."
-            className="flex-1 bg-transparent text-sm sm:text-base text-[#F1F5F4] placeholder:text-[#F1F5F4]/30 focus:outline-none"
+            placeholder="Search Cheetah, Lucia, 1-999, Weapons, Atlas…"
+            className="flex-1 bg-transparent text-sm sm:text-base text-[#F1F5F4] placeholder:text-[#F1F5F4]/35 focus-visible:outline-none focus-visible:ring-0"
           />
           {query && (
             <button
               type="button"
-              onClick={() => setQuery('')}
-              className="text-xs text-off-white/40 hover:text-white"
+              onClick={() => {
+                setQuery('')
+                inputRef.current?.focus()
+              }}
+              aria-label="Clear search query"
+              className="text-off-white/50 hover:text-white p-1 rounded-lg transition-colors"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           )}
-          <span className="hidden sm:inline-flex text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-deep-teal text-off-white/60 border border-deep-teal">
-            ESC to close
-          </span>
+          <button
+            type="button"
+            onClick={() => setIsOpen(false)}
+            className="hidden sm:inline-flex text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-deep-teal text-off-white/70 hover:text-white border border-deep-teal transition-colors"
+          >
+            ESC
+          </button>
         </div>
 
-        {/* Results List */}
-        <div className="max-h-[60vh] overflow-y-auto p-2 space-y-1">
+        <div ref={listRef} className="max-h-[60vh] overflow-y-auto overscroll-contain p-2 space-y-1">
           {results.length === 0 ? (
-            <div className="text-center py-12 text-[#F1F5F4]/40 font-mono text-xs">
-              No tactical intel found matching &quot;{query}&quot;.
+            <div className="text-center py-12 text-[#F1F5F4]/50 font-mono text-xs">
+              No tactical intel found matching “{query}”.
             </div>
           ) : (
             results.map((item, idx) => {
@@ -244,21 +240,18 @@ export default function CommandPalette({ locale = 'en' }: { locale?: string }) {
               return (
                 <button
                   key={item.id}
+                  data-idx={idx}
                   type="button"
-                  onClick={() => {
-                    soundFx.playClick()
-                    setIsOpen(false)
-                    router.push(item.url)
-                  }}
+                  onClick={() => navigateTo(item)}
                   onMouseEnter={() => setSelectedIndex(idx)}
-                  className={`w-full text-left px-4 py-3 rounded-2xl flex items-center justify-between gap-3 transition ${
+                  className={`w-full text-left px-4 py-3 rounded-2xl flex items-center justify-between gap-3 transition-colors duration-100 ${
                     isSelected
                       ? 'bg-gradient-to-r from-neon-flamingo/20 via-deep-teal to-palm-teal/10 border border-palm-teal/40'
                       : 'hover:bg-white/5 border border-transparent'
                   }`}
                 >
                   <div className="space-y-0.5 flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       <span className="text-sm font-bold text-[#F1F5F4] truncate">
                         {item.title}
                       </span>
@@ -268,16 +261,21 @@ export default function CommandPalette({ locale = 'en' }: { locale?: string }) {
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-[#F1F5F4]/50 truncate font-sans">
+                    <p className="text-xs text-[#F1F5F4]/55 truncate font-sans">
                       {item.subtitle}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[10px] font-mono text-off-white/40 uppercase hidden sm:inline">
+                    <span className="text-[10px] font-mono text-off-white/45 uppercase hidden sm:inline">
                       {item.category}
                     </span>
-                    <ArrowRight className={`w-3.5 h-3.5 transition ${isSelected ? 'text-palm-teal translate-x-0.5' : 'text-off-white/20'}`} />
+                    <ArrowRight
+                      className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                        isSelected ? 'text-palm-teal translate-x-0.5' : 'text-off-white/20'
+                      }`}
+                      aria-hidden="true"
+                    />
                   </div>
                 </button>
               )
@@ -285,16 +283,14 @@ export default function CommandPalette({ locale = 'en' }: { locale?: string }) {
           )}
         </div>
 
-        {/* Footer Keys Helper */}
-        <div className="px-5 py-2.5 bg-[#07090E] border-t border-deep-teal flex items-center justify-between text-[11px] font-mono text-off-white/40">
+        <div className="px-5 py-2.5 bg-[#07090E] border-t border-deep-teal flex items-center justify-between text-[11px] font-mono text-off-white/45">
           <div className="flex items-center gap-3">
             <span>↑↓ Navigate</span>
             <span>↵ Select</span>
             <span>ESC Close</span>
           </div>
-          <span className="text-palm-teal">GTA VI Tactical Search</span>
+          <span className="text-palm-teal">GTA&nbsp;VI Tactical Search</span>
         </div>
-
       </div>
     </div>
   )

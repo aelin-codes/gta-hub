@@ -325,8 +325,8 @@ export default function DashboardClientPage({ locale }: { locale: string }) {
                   required
                   value={authEmail}
                   onChange={(e) => setAuthEmail(e.target.value)}
-                  placeholder="user@example.com"
-                  className="w-full pl-10 pr-4 py-2.5 bg-midnight-teal border border-deep-teal focus:border-palm-teal rounded-xl text-xs text-off-white outline-none"
+                  placeholder="user@example.com…"
+                  className="w-full pl-10 pr-4 py-2.5 bg-midnight-teal border border-deep-teal focus-visible:border-palm-teal rounded-xl text-xs text-off-white"
                 />
               </div>
             </div>
@@ -343,7 +343,7 @@ export default function DashboardClientPage({ locale }: { locale: string }) {
                   value={authPassword}
                   onChange={(e) => setAuthPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-10 pr-4 py-2.5 bg-midnight-teal border border-deep-teal focus:border-palm-teal rounded-xl text-xs text-off-white outline-none"
+                  className="w-full pl-10 pr-4 py-2.5 bg-midnight-teal border border-deep-teal focus-visible:border-palm-teal rounded-xl text-xs text-off-white"
                 />
               </div>
             </div>
@@ -452,7 +452,7 @@ export default function DashboardClientPage({ locale }: { locale: string }) {
             <div>
               <span className="text-[10px] uppercase font-mono tracking-widest text-off-white/40 block">Plan Status</span>
               <span className="text-sm font-bold text-off-white mt-1 block">
-                {hasPremium ? 'Leonida Pro (Ad-Free VIP)' : 'Basic Free Tier'}
+                {hasPremium ? 'Leonida Pro VIP' : 'Basic Free Tier'}
               </span>
             </div>
             

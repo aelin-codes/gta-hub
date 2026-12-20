@@ -85,7 +85,7 @@ export default async function ArticlesPage({
                   <div className="flex items-center space-x-4 text-xs font-mono uppercase tracking-wider text-palm-teal">
                     <span className="flex items-center space-x-1">
                       <Calendar className="w-3.5 h-3.5" />
-                      <span>{new Date(article.published_at).toLocaleDateString()}</span>
+                      <span>{new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(article.published_at))}</span>
                     </span>
                     <span className="flex items-center space-x-1">
                       <User className="w-3.5 h-3.5" />

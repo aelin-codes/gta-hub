@@ -3,9 +3,10 @@
 @tailwind utilities;
 
 :root {
-  --background: #07090E; /* Obsidian Midnight */
-  --foreground: #F4F7F6; /* Off-White */
-  
+  color-scheme: dark;
+  --background: #07090E;
+  --foreground: #F4F7F6;
+
   --midnight-teal: #07090E;
   --deep-teal: #101724;
   --neon-flamingo: #FF2A85;
@@ -27,47 +28,113 @@
   --font-size-6xl: clamp(3.75rem, 3rem + 3.75vw, 6rem);
 }
 
+html {
+  color-scheme: dark;
+  background-color: #07090E;
+  overflow-x: clip;
+  -webkit-tap-highlight-color: rgba(0, 229, 255, 0.14);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
+}
+
 body {
   color: var(--foreground);
   background-color: #07090E;
   font-size: var(--font-size-base);
-  overflow-x: hidden;
+  overflow-x: clip;
   position: relative;
 }
 
+/* Fixed GPU-composited ambient backdrop (avoids fixed-attachment repaint jank) */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
   z-index: -2;
-  background-image: 
-    radial-gradient(ellipse 90% 60% at 50% -25%, rgba(255, 42, 133, 0.14), transparent),
-    radial-gradient(ellipse 70% 50% at 90% 50%, rgba(0, 229, 255, 0.09), transparent),
-    radial-gradient(ellipse 60% 50% at 10% 80%, rgba(255, 117, 57, 0.08), transparent);
+  background-image:
+    radial-gradient(ellipse 90% 60% at 50% -25%, rgba(255, 42, 133, 0.13), transparent),
+    radial-gradient(ellipse 70% 50% at 90% 50%, rgba(0, 229, 255, 0.08), transparent),
+    radial-gradient(ellipse 60% 50% at 10% 80%, rgba(255, 117, 57, 0.07), transparent);
   pointer-events: none;
-  transform: translate3d(0, 0, 0);
-  will-change: transform;
+  contain: strict;
+}
+
+/* Tiled lightweight grain layer instead of full-page SVG turbulence */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.04) 0.5px, transparent 0.5px);
+  background-size: 4px 4px;
+  opacity: 0.45;
+  pointer-events: none;
+  contain: strict;
 }
 
 h1 {
   font-size: var(--font-size-4xl);
+  text-wrap: balance;
 }
 h2 {
   font-size: var(--font-size-3xl);
+  text-wrap: balance;
 }
 h3 {
   font-size: var(--font-size-2xl);
 }
 
+h1, h2, h3, [id] {
+  scroll-margin-top: 5.5rem;
+}
+
+/* Remove 300ms mobile tap delay on interactive controls */
+button,
+a,
+[role="button"],
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+/* Windows dark mode contrast for native <select> */
+select {
+  background-color: #0C121D;
+  color: #F4F7F6;
+}
+
+/* Consistent visible keyboard focus across the entire app */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid #00E5FF;
+  outline-offset: 2px;
+}
+
 /* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: #07090E;
 }
 ::-webkit-scrollbar-thumb {
-  background: #141E2E;
+  background: #1B273A;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
@@ -76,61 +143,129 @@ h3 {
 
 /* Neon glow utility classes */
 .neon-glow-flamingo {
-  text-shadow: 0 0 5px rgba(255, 61, 129, 0.5), 0 0 15px rgba(255, 61, 129, 0.3);
+  text-shadow: 0 0 10px rgba(255, 61, 129, 0.45);
 }
 
 .neon-glow-orange {
-  text-shadow: 0 0 5px rgba(255, 122, 69, 0.5), 0 0 15px rgba(255, 122, 69, 0.3);
+  text-shadow: 0 0 10px rgba(255, 122, 69, 0.45);
 }
 
 .neon-border-flamingo {
-  box-shadow: 0 0 5px rgba(255, 61, 129, 0.5), inset 0 0 5px rgba(255, 61, 129, 0.3);
+  box-shadow: 0 0 6px rgba(255, 61, 129, 0.45), inset 0 0 6px rgba(255, 61, 129, 0.25);
   border-color: #FF3D81;
 }
 
 .neon-border-orange {
-  box-shadow: 0 0 5px rgba(255, 122, 69, 0.5), inset 0 0 5px rgba(255, 122, 69, 0.3);
+  box-shadow: 0 0 6px rgba(255, 122, 69, 0.45), inset 0 0 6px rgba(255, 122, 69, 0.25);
   border-color: #FF7A45;
 }
 
-/* Card and button micro-interactions */
-.interactive-hover {
-  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+/* Pure-CSS lightweight hero starfield (replaces heavy Three.js WebGL canvas) */
+.starfield-layer {
+  background-image:
+    radial-gradient(1.5px 1.5px at 8% 14%, rgba(255, 255, 255, 0.85), transparent),
+    radial-gradient(1px 1px at 19% 38%, rgba(0, 229, 255, 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 27% 19%, rgba(255, 255, 255, 0.65), transparent),
+    radial-gradient(1px 1px at 36% 46%, rgba(255, 42, 133, 0.55), transparent),
+    radial-gradient(2px 2px at 44% 12%, rgba(255, 255, 255, 0.75), transparent),
+    radial-gradient(1px 1px at 53% 29%, rgba(255, 255, 255, 0.5), transparent),
+    radial-gradient(1.5px 1.5px at 62% 16%, rgba(0, 229, 255, 0.6), transparent),
+    radial-gradient(1px 1px at 71% 41%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 82% 22%, rgba(255, 117, 57, 0.55), transparent),
+    radial-gradient(1px 1px at 91% 33%, rgba(255, 255, 255, 0.75), transparent),
+    radial-gradient(1px 1px at 14% 68%, rgba(255, 255, 255, 0.45), transparent),
+    radial-gradient(1.5px 1.5px at 78% 64%, rgba(255, 255, 255, 0.5), transparent);
+  background-size: 520px 360px;
+  contain: strict;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .interactive-hover:hover {
-    transform: translateY(-2px) scale(1.01);
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+  @keyframes starDrift {
+    from {
+      opacity: 0.45;
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      opacity: 0.78;
+      transform: translate3d(-18px, -12px, 0);
+    }
+  }
+  .starfield-layer {
+    animation: starDrift 18s ease-in-out infinite alternate;
   }
 }
 
-/* Toast animation */
+/* Compositor-only route & UI entrance animations */
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(1rem);
+    transform: translate3d(0, 8px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pageEnter {
+  from {
+    opacity: 0.01;
+  }
+  to {
+    opacity: 1;
   }
 }
 
 .animate-fade-in-up {
-  animation: fadeInUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeInUp 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Neon flicker animations */
+.animate-fade-in {
+  animation: fadeInUp 0.15s ease-out forwards;
+}
+
+.animate-page-enter {
+  animation: pageEnter 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Card and button micro-interactions (explicit compositor properties only) */
+.interactive-hover {
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, background-color 0.18s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .interactive-hover:hover {
+    transform: translate3d(0, -2px, 0);
+  }
+}
+
+.btn-vice {
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, opacity 0.16s ease;
+}
+
+.btn-vice:hover {
+  transform: translate3d(0, -1px, 0);
+}
+
+.btn-vice:active {
+  transform: translate3d(0, 1px, 0) scale(0.98);
+}
+
+.btn-vice:focus-visible {
+  outline: 2px solid #00E5FF;
+  outline-offset: 2px;
+}
+
+/* Subtle neon flicker kept off sticky headers */
 @keyframes flicker {
   0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% {
     opacity: 1;
   }
   20%, 24%, 55% {
-    opacity: 0.7;
+    opacity: 0.78;
   }
   22% {
-    opacity: 0.3;
+    opacity: 0.45;
   }
 }
 
@@ -138,79 +273,64 @@ h3 {
   animation: flicker 4s infinite alternate;
 }
 
+/* Hide scrollbars cleanly for horizontal pill bars */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Accessibility: prefers-reduced-motion override */
 @media (prefers-reduced-motion: reduce) {
-  * {
-    animation-delay: -1ms !important;
-    animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-    background-attachment: initial !important;
+  html {
     scroll-behavior: auto !important;
-    transition-duration: 0s !important;
-    transition-delay: 0s !important;
+  }
+  .animate-flicker,
+  .animate-bounce,
+  .animate-ping,
+  .animate-pulse,
+  .animate-spin,
+  .animate-fade-in-up,
+  .animate-fade-in,
+  .animate-page-enter,
+  .starfield-layer {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
   }
 }
 
-/* Glassmorphism & Cyber Card utilities */
+/* Lightweight frosted card & panel utilities */
 .vice-glass-card {
-  background: rgba(16, 23, 36, 0.65);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(16, 23, 36, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
 .vice-glass-panel {
-  background: rgba(7, 9, 14, 0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: rgba(7, 9, 14, 0.94);
   border: 1px solid rgba(0, 229, 255, 0.2);
 }
 
 .vice-scanlines {
-  background: linear-gradient(
-    rgba(18, 16, 16, 0) 50%, 
-    rgba(0, 0, 0, 0.25) 50%
-  ), linear-gradient(
-    90deg,
-    rgba(255, 0, 0, 0.03),
-    rgba(0, 255, 0, 0.01),
-    rgba(0, 0, 255, 0.03)
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.22) 0px,
+    rgba(0, 0, 0, 0.22) 1px,
+    transparent 1px,
+    transparent 3px
   );
-  background-size: 100% 3px, 6px 100%;
   pointer-events: none;
 }
 
-/* 3-5% Noise Texture Overlay */
-.bg-noise {
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.04'/%3E%3C/svg%3E");
-}
-
-/* Button interactive states: hover + tap + focus + loading */
-.btn-vice {
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  outline: none;
-}
-
-.btn-vice:hover {
-  transform: translateY(-1px);
-  filter: brightness(1.1);
-}
-
-.btn-vice:active {
-  transform: translateY(1px) scale(0.98);
-}
-
-.btn-vice:focus-visible {
-  ring: 2px solid #00E5FF;
-  ring-offset: 2px;
-  ring-offset-color: #07090E;
-}
-
-/* Hardware-accelerated offscreen element virtualization */
+/* Offscreen element virtualization */
 .performance-card {
   content-visibility: auto;
   contain-intrinsic-size: 0 320px;
 }
-
-

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { soundFx } from './GtaSoundEffects'
 import { Award, X, CheckCircle2 } from 'lucide-react'
 
@@ -48,15 +48,17 @@ export default function EasterEggHunt() {
   const [foundPackages, setFoundPackages] = useState<string[]>([])
   const [latestFound, setLatestFound] = useState<string | null>(null)
   const [showLedger, setShowLedger] = useState(false)
+  const victoryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const updateFromStorage = () => {
-    if (typeof window === 'undefined') return
-    const stored = localStorage.getItem('gta_hidden_packages')
-    if (stored) {
-      try {
+    try {
+      const stored = localStorage.getItem('gta_hidden_packages')
+      if (stored) {
         const parsed = JSON.parse(stored)
         if (Array.isArray(parsed)) setFoundPackages(parsed)
-      } catch {}
+      }
+    } catch {
+      // ignore storage errors
     }
   }
 
@@ -65,21 +67,33 @@ export default function EasterEggHunt() {
 
     const handlePackageFound = (e: Event) => {
       const custom = e as CustomEvent<string>
-      const name = custom.detail || 'Secret Stash'
-      setLatestFound(name)
+      setLatestFound(custom.detail || 'Secret Stash')
       updateFromStorage()
 
-      // If all 5 collected, trigger Mission Passed victory!
-      setTimeout(() => {
-        const stored = JSON.parse(localStorage.getItem('gta_hidden_packages') || '[]')
-        if (stored.length >= 5) {
-          soundFx.playMissionPassed()
+      if (victoryTimerRef.current) clearTimeout(victoryTimerRef.current)
+      victoryTimerRef.current = setTimeout(() => {
+        try {
+          const stored = JSON.parse(localStorage.getItem('gta_hidden_packages') || '[]')
+          if (Array.isArray(stored) && stored.length >= 5) {
+            soundFx.playMissionPassed()
+          }
+        } catch {
+          // ignore
         }
       }, 300)
     }
 
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowLedger(false)
+    }
+
     window.addEventListener('gta_package_found', handlePackageFound)
-    return () => window.removeEventListener('gta_package_found', handlePackageFound)
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('gta_package_found', handlePackageFound)
+      window.removeEventListener('keydown', handleKeyDown)
+      if (victoryTimerRef.current) clearTimeout(victoryTimerRef.current)
+    }
   }, [])
 
   const foundCount = foundPackages.length
@@ -87,24 +101,26 @@ export default function EasterEggHunt() {
 
   return (
     <>
-      {/* Toast popup when a package is discovered */}
       {latestFound && (
-        <div className="fixed top-20 right-6 z-[90] animate-bounce">
-          <div className="bg-gradient-to-r from-neon-flamingo via-sunset-orange to-palm-teal p-1 rounded-2xl shadow-[0_0_35px_rgba(255,61,129,0.9)]">
-            <div className="bg-midnight-teal rounded-xl p-4 flex items-center gap-3 text-off-white">
-              <span className="text-3xl select-none">🗿</span>
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-20 right-4 sm:right-6 z-[90] animate-fade-in-up"
+        >
+          <div className="bg-gradient-to-r from-neon-flamingo via-sunset-orange to-palm-teal p-0.5 rounded-2xl shadow-[0_0_24px_rgba(255,61,129,0.55)]">
+            <div className="bg-midnight-teal rounded-[14px] p-4 flex items-center gap-3 text-off-white">
+              <span className="text-3xl select-none" aria-hidden="true">🗿</span>
               <div>
-                <h5 className="font-display uppercase tracking-wider text-sm text-sunset-orange">
-                  HIDDEN PACKAGE FOUND!
-                </h5>
-                <p className="text-xs font-mono text-off-white/90">
-                  {latestFound}
+                <p className="font-display uppercase tracking-wider text-sm text-sunset-orange">
+                  Hidden Package Found
                 </p>
+                <p className="text-xs font-mono text-off-white/90">{latestFound}</p>
                 <div className="flex items-center gap-2 mt-1">
-                  <span className="text-[10px] font-mono font-bold text-palm-teal bg-palm-teal/10 px-2 py-0.5 rounded border border-palm-teal/30">
-                    {foundCount}/5 PACKAGES ({Math.round((foundCount / 5) * 100)}%)
+                  <span className="text-[10px] font-mono font-bold text-palm-teal bg-palm-teal/10 px-2 py-0.5 rounded border border-palm-teal/30 tabular-nums">
+                    {foundCount}/5 ({Math.round((foundCount / 5) * 100)}%)
                   </span>
                   <button
+                    type="button"
                     onClick={() => {
                       soundFx.playClick()
                       setShowLedger(true)
@@ -117,49 +133,55 @@ export default function EasterEggHunt() {
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setLatestFound(null)}
-                aria-label="Dismiss"
-                className="p-1 text-off-white/40 hover:text-white"
+                aria-label="Dismiss package notification"
+                className="p-1 text-off-white/50 hover:text-white transition-colors"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Persistent Collectibles Tracker Pill (Top Left / Right) */}
-      <div className="fixed bottom-6 right-72 hidden xl:block z-50 select-none">
+      <div className="fixed bottom-6 right-72 hidden xl:block z-40 select-none">
         <button
+          type="button"
           onClick={() => {
             soundFx.playClick()
             setShowLedger(true)
           }}
-          aria-label="Hidden Packages Checklist and Clues"
-          className={`flex items-center gap-2 px-3 py-2 rounded-full border text-xs font-mono backdrop-blur-md shadow-xl transition-all hover:scale-105 ${
+          aria-label={`Hidden packages checklist: ${foundCount} of 5 found`}
+          className={`flex items-center gap-2 px-3 py-2 rounded-full border text-xs font-mono shadow-xl transition-[border-color,transform] duration-150 hover:scale-[1.03] tabular-nums ${
             isAllFound
-              ? 'bg-sunset-orange/20 border-sunset-orange text-sunset-orange shadow-[0_0_20px_rgba(255,122,69,0.6)]'
-              : 'bg-midnight-teal/90 border-deep-teal text-off-white/80 hover:border-palm-teal/50'
+              ? 'bg-sunset-orange/20 border-sunset-orange text-sunset-orange'
+              : 'bg-midnight-teal/95 border-deep-teal text-off-white/85 hover:border-palm-teal/50'
           }`}
-          title="Hidden Packages Checklist & Clues"
         >
-          <span className="text-sm">🗿</span>
-          <span className="font-bold">
-            {foundCount}/5 Packages
-          </span>
+          <span className="text-sm" aria-hidden="true">🗿</span>
+          <span className="font-bold">{foundCount}/5 Packages</span>
         </button>
       </div>
 
-      {/* Collectibles Modal / Ledger */}
       {showLedger && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in-up">
-          <div className="bg-midnight-teal border border-deep-teal rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-5">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Hidden Packages Checklist"
+          className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/80 animate-fade-in"
+          onClick={() => setShowLedger(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-midnight-teal border border-deep-teal rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-5 overscroll-contain max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex items-center justify-between border-b border-deep-teal pb-3">
               <div className="flex items-center gap-2">
-                <span className="text-2xl">🗿</span>
+                <span className="text-2xl" aria-hidden="true">🗿</span>
                 <div>
                   <h3 className="font-display text-xl uppercase tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-neon-flamingo via-sunset-orange to-palm-teal">
-                    HIDDEN PACKAGES
+                    Hidden Packages
                   </h3>
                   <p className="text-[10px] font-mono text-off-white/50">
                     Vice City Collectible Stash Registry
@@ -167,27 +189,27 @@ export default function EasterEggHunt() {
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => {
                   soundFx.playClick()
                   setShowLedger(false)
                 }}
-                aria-label="Close Stash Ledger"
-                className="p-1 rounded-full text-off-white/40 hover:text-white"
+                aria-label="Close stash ledger"
+                className="p-1 rounded-full text-off-white/50 hover:text-white transition-colors"
               >
-                <X className="w-5 h-5" />
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
-            {/* Progress Bar */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-mono">
+              <div className="flex items-center justify-between text-xs font-mono tabular-nums">
                 <span className="text-off-white/70">Collection Status</span>
                 <span className="text-palm-teal font-bold">{foundCount} of 5 Found</span>
               </div>
               <div className="h-2 w-full bg-deep-teal rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-neon-flamingo to-sunset-orange transition-all duration-500"
-                  style={{ width: `${(foundCount / 5) * 100}%` }}
+                  className="h-full w-full origin-left bg-gradient-to-r from-neon-flamingo to-sunset-orange transition-transform duration-300"
+                  style={{ transform: `scaleX(${foundCount / 5})` }}
                 />
               </div>
             </div>
@@ -195,48 +217,47 @@ export default function EasterEggHunt() {
             {isAllFound && (
               <div className="p-3 rounded-2xl bg-sunset-orange/15 border border-sunset-orange/40 text-center space-y-1">
                 <div className="flex items-center justify-center gap-1.5 text-sunset-orange font-bold text-xs font-mono">
-                  <Award className="w-4 h-4" />
+                  <Award className="w-4 h-4" aria-hidden="true" />
                   <span>100% VICE CITY COMPLETION</span>
                 </div>
                 <p className="text-[11px] font-mono text-off-white/80">
-                  You discovered every secret stash on the website. Infinite Respect Unlocked!
+                  Every secret stash discovered. Infinite respect unlocked.
                 </p>
               </div>
             )}
 
-            {/* Package Items Checklist */}
-            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-64 overflow-y-auto overscroll-contain pr-1">
               {ALL_PACKAGES.map((pkg, i) => {
                 const isFound = foundPackages.includes(pkg.id)
                 return (
                   <div
                     key={pkg.id}
-                    className={`p-3 rounded-2xl border transition-all ${
+                    className={`p-3 rounded-2xl border transition-colors ${
                       isFound
                         ? 'bg-deep-teal/40 border-palm-teal/50'
-                        : 'bg-black/30 border-deep-teal/60 opacity-75'
+                        : 'bg-black/30 border-deep-teal/60 opacity-80'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         {isFound ? (
-                          <CheckCircle2 className="w-4 h-4 text-palm-teal shrink-0" />
+                          <CheckCircle2 className="w-4 h-4 text-palm-teal shrink-0" aria-hidden="true" />
                         ) : (
-                          <span className="w-4 h-4 rounded-full border border-off-white/30 flex items-center justify-center text-[9px] font-mono text-off-white/40 shrink-0">
+                          <span className="w-4 h-4 rounded-full border border-off-white/30 flex items-center justify-center text-[9px] font-mono text-off-white/50 shrink-0 tabular-nums">
                             {i + 1}
                           </span>
                         )}
-                        <span className={`text-xs font-bold font-mono ${isFound ? 'text-palm-teal line-through' : 'text-off-white'}`}>
+                        <span className={`text-xs font-bold font-mono truncate ${isFound ? 'text-palm-teal line-through' : 'text-off-white'}`}>
                           {pkg.name}
                         </span>
                       </div>
-                      <span className="text-[10px] font-mono uppercase text-sunset-orange px-2 py-0.5 rounded bg-deep-teal">
+                      <span className="text-[10px] font-mono uppercase text-sunset-orange px-2 py-0.5 rounded bg-deep-teal shrink-0">
                         {pkg.location}
                       </span>
                     </div>
                     {!isFound && (
                       <p className="text-[11px] font-mono text-off-white/60 mt-1.5 pl-6">
-                        💡 Hint: {pkg.hint}
+                        Hint: {pkg.hint}
                       </p>
                     )}
                   </div>
@@ -244,17 +265,16 @@ export default function EasterEggHunt() {
               })}
             </div>
 
-            <div className="text-center pt-2">
-              <button
-                onClick={() => {
-                  soundFx.playClick()
-                  setShowLedger(false)
-                }}
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-neon-flamingo to-sunset-orange text-white text-xs font-mono font-bold uppercase tracking-wider shadow-lg hover:opacity-95 transition"
-              >
-                Close Stash Ledger
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                soundFx.playClick()
+                setShowLedger(false)
+              }}
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-neon-flamingo to-sunset-orange text-white text-xs font-mono font-bold uppercase tracking-wider shadow-lg hover:opacity-95 transition-opacity"
+            >
+              Close Stash Ledger
+            </button>
           </div>
         </div>
       )}

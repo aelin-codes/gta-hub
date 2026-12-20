@@ -7,7 +7,7 @@ export async function generateMetadata({
   params: { locale: string }
 }): Promise<Metadata> {
   const title = 'Pricing Plans'
-  const description = 'Unlock Leonida Pro for ad-free experience, natural-language AI semantic search, and save guides and easter eggs. Check local pricing conversions.'
+  const description = 'Unlock Leonida Pro for natural-language AI semantic search, favorite lists, and deep-link guide bookmarks. Check local pricing conversions.'
   const canonicalUrl = `https://gta6hub.com/${locale}/pricing`
 
   return {
